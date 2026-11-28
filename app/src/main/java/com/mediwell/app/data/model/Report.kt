@@ -2,6 +2,8 @@ package com.mediwell.app.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Maps to the `reports` table in Supabase.
@@ -10,15 +12,29 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ReportEntity(
     @SerialName("id")
-    val id: String = "",
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val id: Long = 0,
     @SerialName("user_id")
     val userId: String = "",
     @SerialName("generated_at")
     val generatedAt: String? = null,
     @SerialName("patient_view_json")
-    val patientViewJson: String,
+    val patientViewJson: JsonElement,
     @SerialName("clinician_view_json")
-    val clinicianViewJson: String
+    val clinicianViewJson: JsonElement
+)
+
+data class ReportGenerationResult(
+    val patientView: PatientViewReport,
+    val clinicianView: ClinicianViewReport,
+    val savedToSupabase: Boolean
+)
+
+@Serializable
+data class SavedReportEntity(
+    @SerialName("id") val id: Long,
+    @SerialName("generated_at") val generatedAt: String? = null,
+    @SerialName("patient_view_json") val patientViewJson: JsonElement
 )
 
 @Serializable

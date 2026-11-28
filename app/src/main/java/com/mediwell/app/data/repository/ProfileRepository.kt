@@ -9,36 +9,114 @@ import com.mediwell.app.util.Config
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.UUID
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+private data class ProfileRow(
+    @SerialName("user_id") val userId: String,
+    @SerialName("full_name") val fullName: String? = null,
+    val phone: String? = null,
+    @SerialName("date_of_birth") val dateOfBirth: String? = null,
+    val city: String? = null,
+    @SerialName("allow_data_use") val allowDataUse: Boolean = false,
+    @SerialName("allow_sharing") val allowSharing: Boolean = false
+)
+
+@Serializable
+private data class ConditionRow(
+    @SerialName("user_id") val userId: String,
+    val category: String,
+    @SerialName("condition_name") val conditionName: String
+)
+
+@Serializable
+private data class OtherMedicineRow(
+    @SerialName("user_id") val userId: String,
+    @SerialName("medicine_name") val medicineName: String
+)
+
+@Serializable
+private data class AllergyRow(
+    @SerialName("id") @EncodeDefault(EncodeDefault.Mode.NEVER) val id: Long = 0,
+    @SerialName("user_id") val userId: String,
+    @SerialName("allergen_name") val allergenName: String,
+    val reaction: String? = null,
+    val severity: String = "Not specified",
+    @SerialName("created_at") val createdAt: String? = null
+)
+
+@Serializable
+private data class AllergyWrite(
+    @SerialName("user_id") val userId: String,
+    @SerialName("allergen_name") val allergenName: String,
+    val reaction: String? = null,
+    val severity: String = "Not specified"
+)
 
 class ProfileRepository {
     private val tag = "ProfileRepository"
 
     suspend fun fetchProfile(userId: String): AppResult<PatientProfile?> = withContext(Dispatchers.IO) {
         if (!Config.isSupabaseConfigured) return@withContext AppResult.Success(null)
-        return@withContext try {
-            val result = SupabaseClientProvider.client.from("patient_profiles")
-                .select {
-                    filter { eq("user_id", userId) }
-                }
-                .decodeSingleOrNull<PatientProfile>()
-            AppResult.Success(result)
+        try {
+            val row = SupabaseClientProvider.client.from("patient_profiles")
+                .select { filter { eq("user_id", userId) } }
+                .decodeSingleOrNull<ProfileRow>()
+            val conditions = SupabaseClientProvider.client.from("patient_conditions")
+                .select { filter { eq("user_id", userId) } }.decodeList<ConditionRow>()
+            val otherMeds = SupabaseClientProvider.client.from("patient_other_medicines")
+                .select { filter { eq("user_id", userId) } }.decodeList<OtherMedicineRow>()
+            AppResult.Success(row?.let {
+                PatientProfile(
+                    userId = it.userId,
+                    fullName = it.fullName,
+                    phone = it.phone,
+                    dateOfBirth = it.dateOfBirth,
+                    city = it.city,
+                    medicalConditions = conditions.filter { c -> c.category == "medical" }.map { c -> c.conditionName },
+                    kidneyConditions = conditions.filter { c -> c.category == "kidney" }.map { c -> c.conditionName },
+                    liverConditions = conditions.filter { c -> c.category == "liver" }.map { c -> c.conditionName },
+                    otherMedicines = otherMeds.map { m -> m.medicineName },
+                    consentDataUse = it.allowDataUse,
+                    consentShareProfessional = it.allowSharing
+                )
+            })
         } catch (e: Exception) {
             Log.e(tag, "fetchProfile error: ${e.message}", e)
-            AppResult.Success(null)
+            AppResult.Error("Failed to load profile: ${e.localizedMessage}", e)
         }
     }
 
     suspend fun upsertProfile(profile: PatientProfile): AppResult<Unit> = withContext(Dispatchers.IO) {
-        if (!Config.isSupabaseConfigured) {
-            return@withContext AppResult.Error("Backend is not configured.")
-        }
-        return@withContext try {
-            val toSave = if (profile.id.isBlank()) profile.copy(id = UUID.randomUUID().toString()) else profile
-            SupabaseClientProvider.client.from("patient_profiles")
-                .upsert(toSave) {
-                    onConflict = "user_id"
-                }
+        if (!Config.isSupabaseConfigured) return@withContext AppResult.Error("Backend is not configured.")
+        try {
+            SupabaseClientProvider.client.from("patient_profiles").upsert(
+                ProfileRow(
+                    userId = profile.userId,
+                    fullName = profile.fullName?.trim()?.ifBlank { null },
+                    phone = profile.phone?.trim()?.ifBlank { null },
+                    dateOfBirth = profile.dateOfBirth?.trim()?.ifBlank { null },
+                    city = profile.city?.trim()?.ifBlank { null },
+                    allowDataUse = profile.consentDataUse,
+                    allowSharing = profile.consentShareProfessional
+                )
+            ) { onConflict = "user_id" }
+
+            val conditions = buildList {
+                profile.medicalConditions.forEach { add(ConditionRow(profile.userId, "medical", it.trim())) }
+                profile.kidneyConditions.forEach { add(ConditionRow(profile.userId, "kidney", it.trim())) }
+                profile.liverConditions.forEach { add(ConditionRow(profile.userId, "liver", it.trim())) }
+            }.filter { it.conditionName.isNotBlank() }
+            SupabaseClientProvider.client.from("patient_conditions").delete { filter { eq("user_id", profile.userId) } }
+            if (conditions.isNotEmpty()) SupabaseClientProvider.client.from("patient_conditions").insert(conditions)
+
+            val otherMeds = profile.otherMedicines.map { it.trim() }.filter { it.isNotBlank() }
+                .map { OtherMedicineRow(profile.userId, it) }
+            SupabaseClientProvider.client.from("patient_other_medicines").delete { filter { eq("user_id", profile.userId) } }
+            if (otherMeds.isNotEmpty()) SupabaseClientProvider.client.from("patient_other_medicines").insert(otherMeds)
+
             AppResult.Success(Unit)
         } catch (e: Exception) {
             Log.e(tag, "upsertProfile error: ${e.message}", e)
@@ -46,72 +124,39 @@ class ProfileRepository {
         }
     }
 
-    /**
-     * Fetch structured allergy records from `patient_allergies`.
-     * Falls back to `patient_profiles.allergies` if `patient_allergies` is empty or unavailable.
-     */
     suspend fun fetchAllergies(userId: String): AppResult<List<AllergyRecord>> = withContext(Dispatchers.IO) {
         if (!Config.isSupabaseConfigured) return@withContext AppResult.Success(emptyList())
-        return@withContext try {
+        try {
             val records = SupabaseClientProvider.client.from("patient_allergies")
-                .select {
-                    filter { eq("user_id", userId) }
-                }
-                .decodeList<AllergyRecord>()
-
-            if (records.isNotEmpty()) {
-                AppResult.Success(records)
-            } else {
-                // Fallback to legacy string array on patient_profiles if present
-                val profile = (fetchProfile(userId) as? AppResult.Success)?.data
-                val legacy = profile?.allergies.orEmpty()
-                    .filter { it.isNotBlank() }
-                    .map { name ->
-                        AllergyRecord(
-                            id = UUID.randomUUID().toString(),
-                            userId = userId,
-                            allergenName = name.trim(),
-                            severity = "Not specified"
-                        )
-                    }
-                AppResult.Success(legacy)
-            }
+                .select { filter { eq("user_id", userId) } }.decodeList<AllergyRow>()
+            AppResult.Success(records.map { it.toDomain() })
         } catch (e: Exception) {
-            Log.w(tag, "fetchAllergies error (trying profile fallback): ${e.message}")
-            val profile = (fetchProfile(userId) as? AppResult.Success)?.data
-            val legacy = profile?.allergies.orEmpty()
-                .filter { it.isNotBlank() }
-                .map { name ->
-                    AllergyRecord(
-                        id = UUID.randomUUID().toString(),
-                        userId = userId,
-                        allergenName = name.trim(),
-                        severity = "Not specified"
-                    )
-                }
-            AppResult.Success(legacy)
+            Log.e(tag, "fetchAllergies error: ${e.message}", e)
+            AppResult.Error("Failed to load allergies: ${e.localizedMessage}", e)
         }
     }
 
     suspend fun upsertAllergy(record: AllergyRecord): AppResult<AllergyRecord> = withContext(Dispatchers.IO) {
-        if (!Config.isSupabaseConfigured) {
-            return@withContext AppResult.Error("Backend is not configured.")
-        }
-        val cleanName = record.allergenName.trim()
-        if (cleanName.isBlank()) {
-            return@withContext AppResult.Error("Allergen name cannot be empty.")
-        }
-        val saved = record.copy(
-            id = record.id.ifBlank { UUID.randomUUID().toString() },
-            allergenName = cleanName,
-            reaction = record.reaction?.trim()?.ifBlank { null },
-            severity = record.severity.ifBlank { "Not specified" }
-        )
-        return@withContext try {
-            SupabaseClientProvider.client.from("patient_allergies")
-                .upsert(saved)
-            syncProfileAllergiesList(saved.userId)
-            AppResult.Success(saved)
+        if (!Config.isSupabaseConfigured) return@withContext AppResult.Error("Backend is not configured.")
+        val name = record.allergenName.trim()
+        if (name.isBlank()) return@withContext AppResult.Error("Allergen name cannot be empty.")
+        try {
+            val payload = AllergyWrite(record.userId, name, record.reaction?.trim()?.ifBlank { null }, record.severity)
+            val id = record.id.toLongOrNull()
+            if (id == null) {
+                SupabaseClientProvider.client.from("patient_allergies").insert(payload)
+            } else {
+                SupabaseClientProvider.client.from("patient_allergies").update({
+                    set("allergen_name", name)
+                    set("reaction", payload.reaction)
+                    set("severity", payload.severity)
+                }) { filter { eq("id", id); eq("user_id", record.userId) } }
+            }
+            val saved = SupabaseClientProvider.client.from("patient_allergies")
+                .select { filter { eq("user_id", record.userId); eq("allergen_name", name) } }
+                .decodeList<AllergyRow>().lastOrNull()
+                ?: return@withContext AppResult.Error("Allergy was not returned after saving.")
+            AppResult.Success(saved.toDomain())
         } catch (e: Exception) {
             Log.e(tag, "upsertAllergy error: ${e.message}", e)
             AppResult.Error("Failed to save allergy: ${e.localizedMessage}", e)
@@ -119,18 +164,12 @@ class ProfileRepository {
     }
 
     suspend fun deleteAllergy(allergyId: String, userId: String): AppResult<Unit> = withContext(Dispatchers.IO) {
-        if (!Config.isSupabaseConfigured) {
-            return@withContext AppResult.Error("Backend is not configured.")
-        }
-        return@withContext try {
-            SupabaseClientProvider.client.from("patient_allergies")
-                .delete {
-                    filter {
-                        eq("id", allergyId)
-                        eq("user_id", userId)
-                    }
-                }
-            syncProfileAllergiesList(userId)
+        if (!Config.isSupabaseConfigured) return@withContext AppResult.Error("Backend is not configured.")
+        val id = allergyId.toLongOrNull() ?: return@withContext AppResult.Error("Invalid allergy record.")
+        try {
+            SupabaseClientProvider.client.from("patient_allergies").delete {
+                filter { eq("id", id); eq("user_id", userId) }
+            }
             AppResult.Success(Unit)
         } catch (e: Exception) {
             Log.e(tag, "deleteAllergy error: ${e.message}", e)
@@ -138,17 +177,8 @@ class ProfileRepository {
         }
     }
 
-    private suspend fun syncProfileAllergiesList(userId: String) {
-        try {
-            val currentAllergies = SupabaseClientProvider.client.from("patient_allergies")
-                .select { filter { eq("user_id", userId) } }
-                .decodeList<AllergyRecord>()
-                .map { it.allergenName }
-            val existingProfile = (fetchProfile(userId) as? AppResult.Success)?.data
-                ?: PatientProfile(id = UUID.randomUUID().toString(), userId = userId)
-            upsertProfile(existingProfile.copy(allergies = currentAllergies))
-        } catch (e: Exception) {
-            Log.d(tag, "syncProfileAllergiesList skipped: ${e.message}")
-        }
-    }
+    private fun AllergyRow.toDomain() = AllergyRecord(
+        id = id.toString(), userId = userId, allergenName = allergenName,
+        reaction = reaction, severity = severity, createdAt = createdAt
+    )
 }

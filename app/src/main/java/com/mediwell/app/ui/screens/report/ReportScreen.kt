@@ -117,6 +117,18 @@ fun ReportScreen(
                     }
                 }
                 is ReportUiState.Ready -> {
+                    Surface(
+                        color = if (state.savedToSupabase) SageGreen else ReviewAmberBg,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (state.savedToSupabase) "Report saved to your account" else "Report is ready, but could not be saved. Check your connection and try again.",
+                            color = if (state.savedToSupabase) ForestGreen else ReviewAmber,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
                     if (selectedTab == 0) {
                         PatientViewContent(report = state.patientView)
                     } else {
@@ -485,6 +497,8 @@ private fun MedicationLabelCard(info: MedicationLabelInfo) {
                     )
                 }
             }
+
+            ReferenceSectionBlock(title = "Composition", body = info.composition)
 
             // Sub-section 1: General uses (with truncation + Read more)
             ReferenceSectionBlockWithTruncate(

@@ -5,6 +5,7 @@ import com.mediwell.app.data.client.GeminiClient
 import com.mediwell.app.data.client.OpenFdaClient
 import com.mediwell.app.data.client.SupabaseClientProvider
 import com.mediwell.app.data.model.AllergyRecord
+import com.mediwell.app.data.model.BrandIngredientMapEntity
 import com.mediwell.app.data.model.CacheFindingsEntity
 import com.mediwell.app.data.model.ClinicianFindingItem
 import com.mediwell.app.data.model.ClinicianMedicationItem
@@ -16,6 +17,8 @@ import com.mediwell.app.data.model.MedicationItem
 import com.mediwell.app.data.model.PatientFindingCard
 import com.mediwell.app.data.model.PatientViewReport
 import com.mediwell.app.data.model.ReportEntity
+import com.mediwell.app.data.model.ReportGenerationResult
+import com.mediwell.app.data.model.SavedReportEntity
 import com.mediwell.app.data.model.SafetyFinding
 import com.mediwell.app.util.AppResult
 import com.mediwell.app.util.Config
@@ -24,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.parseToJsonElement
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -48,7 +52,7 @@ class ReportRepository(
         medications: List<MedicationItem>,
         rawFindings: List<SafetyFinding>,
         allergies: List<AllergyRecord> = emptyList()
-    ): AppResult<Pair<PatientViewReport, ClinicianViewReport>> = withContext(Dispatchers.IO) {
+    ): AppResult<ReportGenerationResult> = withContext(Dispatchers.IO) {
         try {
             val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
             val timestamp = dateFormat.format(Date())
@@ -132,7 +136,8 @@ class ReportRepository(
             }
 
             val medicationLabelDetails = medications.map { med ->
-                openFdaClient.fetchMedicationLabel(med.normalizedIngredient ?: med.rawName)
+                val label = openFdaClient.fetchMedicationLabel(med.normalizedIngredient ?: med.rawName)
+                label.copy(composition = fetchComposition(med))
             }
 
             val patientView = PatientViewReport(
@@ -180,25 +185,64 @@ class ReportRepository(
                 disclaimer = Config.FIXED_REFERRAL_DISCLAIMER
             )
 
-            if (Config.isSupabaseConfigured) {
+            val savedToSupabase = if (Config.isSupabaseConfigured) {
                 try {
                     val reportEntity = ReportEntity(
-                        id = UUID.randomUUID().toString(),
                         userId = userId,
                         generatedAt = timestamp,
-                        patientViewJson = json.encodeToString(patientView),
-                        clinicianViewJson = json.encodeToString(clinicianView)
+                        patientViewJson = json.parseToJsonElement(json.encodeToString(patientView)),
+                        clinicianViewJson = json.parseToJsonElement(json.encodeToString(clinicianView))
                     )
                     SupabaseClientProvider.postgrest.from("reports").insert(reportEntity)
+                    true
                 } catch (e: Exception) {
                     Log.w(tag, "Failed to persist report to Supabase: ${e.message}")
+                    false
                 }
-            }
+            } else false
 
-            AppResult.Success(Pair(patientView, clinicianView))
+            AppResult.Success(ReportGenerationResult(patientView, clinicianView, savedToSupabase))
         } catch (e: Exception) {
             Log.e(tag, "Report generation failed: ${e.message}", e)
             AppResult.Error("Failed to generate report: ${e.message}", e)
+        }
+    }
+
+    suspend fun loadSavedReports(userId: String): AppResult<List<SavedReportEntity>> = withContext(Dispatchers.IO) {
+        if (!Config.isSupabaseConfigured) return@withContext AppResult.Success(emptyList())
+        try {
+            val reports = SupabaseClientProvider.postgrest.from("reports")
+                .select {
+                    filter { eq("user_id", userId) }
+                    order("generated_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                    limit(50)
+                }.decodeList<SavedReportEntity>()
+            AppResult.Success(reports)
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to load saved reports: ${e.message}", e)
+            AppResult.Error("Failed to load saved reports: ${e.localizedMessage}", e)
+        }
+    }
+
+    private suspend fun fetchComposition(medication: MedicationItem): String {
+        if (!Config.isSupabaseConfigured) return medication.normalizedIngredient ?: "Composition unavailable"
+        return try {
+            val table = SupabaseClientProvider.postgrest.from("brand_ingredient_map")
+            val byId = medication.matchedBrandId?.let { productId ->
+                table.select { filter { eq("product_id", productId) }; limit(1) }
+                    .decodeList<BrandIngredientMapEntity>().firstOrNull()
+            }
+            val match = byId ?: table.select {
+                filter { ilike("brand_name", "${medication.rawName.trim()}%") }
+                limit(1)
+            }.decodeList<BrandIngredientMapEntity>().firstOrNull()
+            match?.let { brand ->
+                brand.activeIngredients?.takeIf { it.isNotBlank() }
+                    ?: listOfNotNull(brand.primaryIngredient, brand.primaryStrength).joinToString(" ").ifBlank { null }
+            } ?: medication.normalizedIngredient?.takeIf { it.isNotBlank() } ?: "Composition not found in the medicine catalogue."
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to fetch medicine composition: ${e.message}")
+            medication.normalizedIngredient?.takeIf { it.isNotBlank() } ?: "Composition could not be loaded."
         }
     }
 

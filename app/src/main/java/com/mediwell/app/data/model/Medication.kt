@@ -2,6 +2,7 @@ package com.mediwell.app.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.EncodeDefault
 
 /**
  * Maps to the `medications` table in Supabase.
@@ -10,7 +11,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class MedicationEntity(
     @SerialName("id")
-    val id: String = "",
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val id: Long = 0,
     @SerialName("user_id")
     val userId: String = "",
     @SerialName("raw_name")

@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 sealed class ProfileSaveState {
     object Idle    : ProfileSaveState()
@@ -74,7 +73,7 @@ class ProfileViewModel(
         viewModelScope.launch {
             _saveState.value = ProfileSaveState.Saving
             val record = AllergyRecord(
-                id = existingId?.ifBlank { null } ?: UUID.randomUUID().toString(),
+                id = existingId.orEmpty(),
                 userId = userId,
                 allergenName = cleanName,
                 reaction = reaction.trim().ifBlank { null },

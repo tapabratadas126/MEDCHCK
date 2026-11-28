@@ -20,7 +20,8 @@ sealed class ReportUiState {
     data class Ready(
         val patientView: PatientViewReport,
         val clinicianView: ClinicianViewReport,
-        val rawFindings: List<SafetyFinding>
+        val rawFindings: List<SafetyFinding>,
+        val savedToSupabase: Boolean
     ) : ReportUiState()
     data class Error(val message: String) : ReportUiState()
 }
@@ -61,11 +62,12 @@ class ReportViewModel(
                 // Step 3: Generate structured dual-view report
                 when (val reportResult = reportRepository.generateSafetyReport(userId, medications, findings, allergies)) {
                     is AppResult.Success -> {
-                        val (patientView, clinicianView) = reportResult.data
+                        val generated = reportResult.data
                         _uiState.value = ReportUiState.Ready(
-                            patientView = patientView,
-                            clinicianView = clinicianView,
-                            rawFindings = findings
+                            patientView = generated.patientView,
+                            clinicianView = generated.clinicianView,
+                            rawFindings = findings,
+                            savedToSupabase = generated.savedToSupabase
                         )
                     }
                     is AppResult.Error -> {

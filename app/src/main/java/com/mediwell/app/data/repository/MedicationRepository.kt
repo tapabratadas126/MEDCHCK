@@ -82,7 +82,7 @@ class MedicationRepository(
 
             // Step 4: Construct entity
             val entity = MedicationEntity(
-                id = UUID.randomUUID().toString(),
+                id = 0,
                 userId = userId,
                 rawName = rawName,
                 matchedRxcui = matchedRxcui,
@@ -94,24 +94,27 @@ class MedicationRepository(
             )
 
             // Persist to Supabase if configured
-            if (Config.isSupabaseConfigured) {
+            val savedEntity = if (Config.isSupabaseConfigured) {
                 try {
-                    SupabaseClientProvider.postgrest.from("medications").insert(entity)
+                    SupabaseClientProvider.postgrest.from("medications")
+                        .insert(entity) { select() }
+                        .decodeSingle<MedicationEntity>()
                 } catch (e: Exception) {
-                    Log.w(tag, "Failed to persist to Supabase: ${e.message}. Preserving in local list.")
+                    Log.e(tag, "Failed to persist medication to Supabase: ${e.message}", e)
+                    return@withContext AppResult.Error("Could not save medicine: ${e.localizedMessage}", e)
                 }
-            }
+            } else entity
 
             val item = MedicationItem(
-                id = entity.id,
-                userId = entity.userId,
-                rawName = entity.rawName,
-                matchedRxcui = entity.matchedRxcui,
-                matchedBrandId = entity.matchedBrandId,
-                dose = entity.dose ?: "",
-                frequency = entity.frequency ?: "",
-                route = entity.route ?: "",
-                source = entity.source,
+                id = savedEntity.id.toString(),
+                userId = savedEntity.userId,
+                rawName = savedEntity.rawName,
+                matchedRxcui = savedEntity.matchedRxcui,
+                matchedBrandId = savedEntity.matchedBrandId,
+                dose = savedEntity.dose ?: "",
+                frequency = savedEntity.frequency ?: "",
+                route = savedEntity.route ?: "",
+                source = savedEntity.source,
                 normalizedIngredient = normalizedIngredient ?: entity.rawName,
                 isVerified = isVerified
             )
@@ -198,7 +201,7 @@ class MedicationRepository(
 
             _medications.value = list.map { entity ->
                 MedicationItem(
-                    id = entity.id,
+                    id = entity.id.toString(),
                     userId = entity.userId,
                     rawName = entity.rawName,
                     matchedRxcui = entity.matchedRxcui,
