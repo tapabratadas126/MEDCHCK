@@ -205,7 +205,9 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
         }
         if (showBottomBar) {
             val selectedIndex = bottomNavItems.indexOfFirst { item -> currentDestination?.hierarchy?.any { it.route == item.screen.route } == true }.coerceAtLeast(0)
-            FloatingBottomNav(selectedIndex) { item -> navController.navigate(item.route) { popUpTo(navController.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
+            Box(Modifier.align(Alignment.BottomCenter)) {
+                FloatingBottomNav(selectedIndex) { item -> navController.navigate(item.route) { popUpTo(navController.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
+            }
         }
     }
 }
@@ -213,7 +215,7 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
 @Composable
 private fun FloatingBottomNav(selectedIndex: Int, onSelect: (Screen) -> Unit) {
     val animatedIndex by animateFloatAsState(selectedIndex.toFloat(), spring(stiffness = 500f), label = "tab-indicator")
-    BoxWithConstraints(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp, start = 28.dp, end = 28.dp).fillMaxWidth().height(62.dp).shadow(12.dp, CircleShape).background(Color.White.copy(alpha = .88f), CircleShape)) {
+    BoxWithConstraints(Modifier.padding(bottom = 22.dp, start = 28.dp, end = 28.dp).fillMaxWidth().height(62.dp).shadow(12.dp, CircleShape).background(Color.White.copy(alpha = .88f), CircleShape)) {
         val cellWidth = maxWidth / bottomNavItems.size
         Box(Modifier.offset(x = cellWidth * animatedIndex).width(cellWidth).fillMaxHeight().padding(vertical = 6.dp, horizontal = 10.dp).background(SageGreen, CircleShape))
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
