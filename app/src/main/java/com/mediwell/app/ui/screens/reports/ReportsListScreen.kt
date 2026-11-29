@@ -76,14 +76,7 @@ fun ReportsListScreen(
                 }
             }
         } else if (selectedReport != null) {
-            try {
-                PatientViewContent(selectedReport!!, Modifier.padding(innerPadding))
-            } catch (_: Exception) {
-                Column(Modifier.fillMaxSize().padding(innerPadding).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This report is incomplete", style = MaterialTheme.typography.titleLarge, color = ForestGreen)
-                    Text("This section isn't available for this older report.", style = MaterialTheme.typography.bodyLarge, color = TextSecondary)
-                }
-            }
+            PatientViewContent(selectedReport!!, Modifier.padding(innerPadding))
         } else Column(
             Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
