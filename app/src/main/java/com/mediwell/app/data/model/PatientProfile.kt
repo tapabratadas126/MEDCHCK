@@ -17,5 +17,6 @@ data class PatientProfile(
     @SerialName("liver_conditions") val liverConditions: List<String> = emptyList(),
     @SerialName("other_medicines") val otherMedicines: List<String> = emptyList(),
     @SerialName("allow_data_use") val consentDataUse: Boolean = false,
-    @SerialName("allow_sharing") val consentShareProfessional: Boolean = false
+    @SerialName("allow_sharing") val consentShareProfessional: Boolean = false,
+    @SerialName("has_seen_onboarding") val hasSeenOnboarding: Boolean = false
 )

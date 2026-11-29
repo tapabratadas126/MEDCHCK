@@ -3,6 +3,7 @@ package com.mediwell.app.ui.navigation
 sealed class Screen(val route: String) {
     // Pre-login
     data object Auth : Screen("auth")
+    data object Onboarding : Screen("onboarding")
 
     // Main tabs
     data object Dashboard     : Screen("dashboard")

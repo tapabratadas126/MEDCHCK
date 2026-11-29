@@ -1,6 +1,13 @@
 package com.mediwell.app.ui.navigation
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -9,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -33,6 +43,7 @@ import com.mediwell.app.ui.screens.profile.ProfileViewModel
 import com.mediwell.app.ui.screens.report.ReportScreen
 import com.mediwell.app.ui.screens.report.ReportViewModel
 import com.mediwell.app.ui.screens.reports.ReportsListScreen
+import com.mediwell.app.ui.screens.onboarding.OnboardingScreen
 import com.mediwell.app.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -73,57 +84,28 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
         currentDestination?.hierarchy?.any { it.route == item.screen.route } == true
     }
 
-    Scaffold(
-        containerColor = Ivory,
-        bottomBar = {
-            if (showBottomBar) {
-                NavigationBar(containerColor = White, tonalElevation = 0.dp) {
-                    bottomNavItems.forEach { item ->
-                        val selected = currentDestination?.hierarchy
-                            ?.any { it.route == item.screen.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(item.screen.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState    = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.label
-                                )
-                            },
-                            label = { Text(item.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor    = White,
-                                selectedTextColor    = ForestGreen,
-                                indicatorColor       = ForestGreen,
-                                unselectedIconColor  = TextTertiary,
-                                unselectedTextColor  = TextTertiary
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
+    Box(Modifier.fillMaxSize().background(Ivory)) {
         NavHost(
             navController    = navController,
             startDestination = Screen.Auth.route,
-            modifier         = Modifier.padding(innerPadding)
+            modifier         = Modifier.fillMaxSize()
         ) {
             // ── Auth (pre-login, no bottom bar) ──────────────────────────────
             composable(Screen.Auth.route) {
                 val vm: AuthViewModel = viewModel { AuthViewModel(authRepository) }
                 AuthScreen(viewModel = vm, onAuthSuccess = {
-                    navController.navigate(Screen.Dashboard.route) {
-                        popUpTo(Screen.Auth.route) { inclusive = true }
+                    coroutineScope.launch {
+                        val userId = authRepository.getCurrentUserId()
+                        val next = if (profileRepository.hasSeenOnboarding(userId)) Screen.Dashboard.route else Screen.Onboarding.route
+                        navController.navigate(next) { popUpTo(Screen.Auth.route) { inclusive = true } }
                     }
+                })
+            }
+
+            composable(Screen.Onboarding.route) {
+                val userId = authRepository.getCurrentUserId()
+                OnboardingScreen(onFinish = {
+                    coroutineScope.launch { runCatching { profileRepository.markOnboardingSeen(userId) }; navController.navigate(Screen.Dashboard.route) { popUpTo(Screen.Onboarding.route) { inclusive = true } } }
                 })
             }
 
@@ -219,6 +201,27 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
                     ProfileViewModel(profileRepository, userId)
                 }
                 ProfileScreen(viewModel = vm)
+            }
+        }
+        if (showBottomBar) {
+            val selectedIndex = bottomNavItems.indexOfFirst { item -> currentDestination?.hierarchy?.any { it.route == item.screen.route } == true }.coerceAtLeast(0)
+            FloatingBottomNav(selectedIndex) { item -> navController.navigate(item.route) { popUpTo(navController.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
+        }
+    }
+}
+
+@Composable
+private fun FloatingBottomNav(selectedIndex: Int, onSelect: (Screen) -> Unit) {
+    val animatedIndex by animateFloatAsState(selectedIndex.toFloat(), spring(stiffness = 500f), label = "tab-indicator")
+    BoxWithConstraints(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp, start = 28.dp, end = 28.dp).fillMaxWidth().height(62.dp).shadow(12.dp, CircleShape).background(Color.White.copy(alpha = .88f), CircleShape)) {
+        val cellWidth = maxWidth / bottomNavItems.size
+        Box(Modifier.offset(x = cellWidth * animatedIndex).width(cellWidth).fillMaxHeight().padding(vertical = 6.dp, horizontal = 10.dp).background(SageGreen, CircleShape))
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            bottomNavItems.forEachIndexed { index, item ->
+                val selected = selectedIndex == index
+                Box(Modifier.weight(1f).fillMaxHeight().clickable { onSelect(item.screen) }, contentAlignment = Alignment.Center) {
+                    Icon(item.icon, item.label, tint = if (selected) ForestGreen else TextTertiary)
+                }
             }
         }
     }

@@ -21,7 +21,8 @@ private data class ProfileRow(
     @SerialName("date_of_birth") val dateOfBirth: String? = null,
     val city: String? = null,
     @SerialName("allow_data_use") val allowDataUse: Boolean = false,
-    @SerialName("allow_sharing") val allowSharing: Boolean = false
+    @SerialName("allow_sharing") val allowSharing: Boolean = false,
+    @SerialName("has_seen_onboarding") val hasSeenOnboarding: Boolean = false
 )
 
 @Serializable
@@ -80,13 +81,25 @@ class ProfileRepository {
                     liverConditions = conditions.filter { c -> c.category == "liver" }.map { c -> c.conditionName },
                     otherMedicines = otherMeds.map { m -> m.medicineName },
                     consentDataUse = it.allowDataUse,
-                    consentShareProfessional = it.allowSharing
+                    consentShareProfessional = it.allowSharing,
+                    hasSeenOnboarding = it.hasSeenOnboarding
                 )
             })
         } catch (e: Exception) {
             Log.e(tag, "fetchProfile error: ${e.message}", e)
             AppResult.Error("Failed to load profile: ${e.localizedMessage}", e)
         }
+    }
+
+    suspend fun hasSeenOnboarding(userId: String): Boolean = withContext(Dispatchers.IO) {
+        if (!Config.isSupabaseConfigured) return@withContext false
+        runCatching { SupabaseClientProvider.client.from("patient_profiles").select { filter { eq("user_id", userId) } }.decodeSingleOrNull<ProfileRow>()?.hasSeenOnboarding ?: false }.getOrDefault(false)
+    }
+
+    suspend fun markOnboardingSeen(userId: String) = withContext(Dispatchers.IO) {
+        val existing = runCatching { SupabaseClientProvider.client.from("patient_profiles").select { filter { eq("user_id", userId) } }.decodeSingleOrNull<ProfileRow>() }.getOrNull()
+        if (existing == null) SupabaseClientProvider.client.from("patient_profiles").insert(OnboardingFlagRow(userId, true))
+        else SupabaseClientProvider.client.from("patient_profiles").update({ set("has_seen_onboarding", true) }) { filter { eq("user_id", userId) } }
     }
 
     suspend fun upsertProfile(profile: PatientProfile): AppResult<Unit> = withContext(Dispatchers.IO) {
@@ -100,7 +113,8 @@ class ProfileRepository {
                     dateOfBirth = profile.dateOfBirth?.trim()?.ifBlank { null },
                     city = profile.city?.trim()?.ifBlank { null },
                     allowDataUse = profile.consentDataUse,
-                    allowSharing = profile.consentShareProfessional
+                    allowSharing = profile.consentShareProfessional,
+                    hasSeenOnboarding = profile.hasSeenOnboarding
                 )
             ) { onConflict = "user_id" }
 
@@ -182,3 +196,6 @@ class ProfileRepository {
         reaction = reaction, severity = severity, createdAt = createdAt
     )
 }
+
+@Serializable
+private data class OnboardingFlagRow(@SerialName("user_id") val userId: String, @SerialName("has_seen_onboarding") val hasSeen: Boolean)
