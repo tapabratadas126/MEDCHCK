@@ -141,9 +141,9 @@ fun ReportScreen(
 }
 
 @Composable
-fun PatientViewContent(report: PatientViewReport) {
+fun PatientViewContent(report: PatientViewReport, modifier: Modifier = Modifier) {
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -252,7 +252,7 @@ fun PatientViewContent(report: PatientViewReport) {
                 }
             }
         } else {
-            items(report.findings, key = { it.findingKey }) { finding ->
+            items(report.findings.sortedBy { finding -> when { finding.severityBadge.contains("High", true) -> 0; finding.severityBadge.contains("Warning", true) -> 1; else -> 2 } }, key = { it.findingKey }) { finding ->
                 PatientFindingItemCard(finding)
             }
         }
@@ -314,8 +314,9 @@ private fun PatientFindingItemCard(finding: PatientFindingCard) {
     }
 
     Surface(
-        color = White,
-        shape = RoundedCornerShape(14.dp),
+        color = when { finding.severityBadge.contains("High", true) -> CriticalRedBg; finding.severityBadge.contains("Warning", true) -> ReviewAmberBg; else -> MaterialTheme.colorScheme.surface },
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -329,7 +330,7 @@ private fun PatientFindingItemCard(finding: PatientFindingCard) {
                     Text(
                         text = finding.severityBadge,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = sevFg
                     )
@@ -367,7 +368,7 @@ private fun PatientFindingItemCard(finding: PatientFindingCard) {
             )
             FindingBulletRow(
                 label = "Status & source",
-                value = "${finding.confidenceBadge} · ${finding.sourceLabel}"
+                    value = "${finding.confidenceBadge}\nSource: ${finding.sourceLabel}"
             )
 
             // Expandable additional details
@@ -403,7 +404,7 @@ private fun PatientFindingItemCard(finding: PatientFindingCard) {
                         Text(
                             text = finding.additionalDetails,
                             modifier = Modifier.padding(10.dp),
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = TextSecondary,
                             lineHeight = 17.sp
                         )
@@ -575,7 +576,7 @@ private fun MedicationLabelCard(info: MedicationLabelInfo) {
 
             // Muted source and update information at bottom
             Text(
-                text = "Source: ${info.source} · ${info.lastUpdated}",
+                text = "Source: ${info.source}\nLast updated: ${info.lastUpdated}",
                 fontSize = 11.sp,
                 color = TextTertiary,
                 lineHeight = 15.sp
@@ -763,7 +764,7 @@ private fun ClinicianViewContent(report: ClinicianViewReport) {
                     if (report.recordedAllergies.isEmpty()) {
                         Text(
                             text = "No allergies recorded (Not assessed — do not assume negative).",
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = TextTertiary
                         )
                     } else {

@@ -232,7 +232,8 @@ class ReportRepository(
         catch (e: Exception) { AppResult.Error("Could not delete report: ${e.localizedMessage}", e) }
     }
 
-    fun decodePatientReport(report: SavedReportEntity): PatientViewReport = json.decodeFromJsonElement(report.patientViewJson)
+    fun decodePatientReport(report: SavedReportEntity): PatientViewReport =
+        json.decodeFromJsonElement(report.patientViewJson ?: error("Saved patient report is missing"))
 
     suspend fun loadSavedReports(userId: String): AppResult<List<SavedReportEntity>> = withContext(Dispatchers.IO) {
         if (!Config.isSupabaseConfigured) return@withContext AppResult.Success(emptyList())

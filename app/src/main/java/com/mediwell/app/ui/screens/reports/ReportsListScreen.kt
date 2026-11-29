@@ -38,6 +38,7 @@ fun ReportsListScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedReport by remember { mutableStateOf<PatientViewReport?>(null) }
+    var detailUnavailable by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<SavedReportEntity?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -60,14 +61,30 @@ fun ReportsListScreen(
         containerColor = Ivory,
         topBar = {
             TopAppBar(
-                title = { Text(if (selectedReport == null) "Reports" else "Saved Safety Report", fontWeight = FontWeight.SemiBold, color = TextPrimary) },
-                navigationIcon = { if (selectedReport != null) IconButton(onClick = { selectedReport = null }) { Icon(Icons.Default.ArrowBack, "Back to reports") } },
+                title = { Text(if (selectedReport == null && !detailUnavailable) "Reports" else "Saved Safety Report", fontWeight = FontWeight.SemiBold, color = TextPrimary) },
+                navigationIcon = { if (selectedReport != null || detailUnavailable) IconButton(onClick = { selectedReport = null; detailUnavailable = false }) { Icon(Icons.Default.ArrowBack, "Back to reports") } },
                 actions = { IconButton(onClick = ::refresh) { Icon(Icons.Default.Refresh, "Refresh reports") } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Ivory)
             )
         }
     ) { innerPadding ->
-        if (selectedReport != null) PatientViewContent(selectedReport!!) else Column(
+        if (detailUnavailable) {
+            Surface(Modifier.fillMaxSize().padding(innerPadding).padding(20.dp), color = SageGreen, shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("This report is incomplete", style = MaterialTheme.typography.titleLarge, color = ForestGreen)
+                    Text("This section isn't available for this older report.", style = MaterialTheme.typography.bodyLarge, color = TextSecondary)
+                }
+            }
+        } else if (selectedReport != null) {
+            try {
+                PatientViewContent(selectedReport!!, Modifier.padding(innerPadding))
+            } catch (_: Exception) {
+                Column(Modifier.fillMaxSize().padding(innerPadding).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This report is incomplete", style = MaterialTheme.typography.titleLarge, color = ForestGreen)
+                    Text("This section isn't available for this older report.", style = MaterialTheme.typography.bodyLarge, color = TextSecondary)
+                }
+            }
+        } else Column(
             Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -86,12 +103,12 @@ fun ReportsListScreen(
                 Text("Saved safety checks", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = TextPrimary, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                     items(reports, key = { it.id }) { report ->
-                        val summary = report.patientViewJson.jsonObject
-                        val medicationCount = summary["totalMedicationsChecked"]?.jsonPrimitive?.intOrNull ?: 0
-                        val findingCount = summary["totalFindings"]?.jsonPrimitive?.intOrNull ?: 0
-                        Surface(color = White, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).clickable { runCatching { selectedReport = reportRepository.decodePatientReport(report) } }) {
-                                Text("Medication Safety Summary", fontWeight = FontWeight.SemiBold, color = ForestGreen)
+                        val summary = runCatching { report.patientViewJson?.jsonObject }.getOrNull()
+                        val medicationCount = runCatching { summary?.get("totalMedicationsChecked")?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0
+                        val findingCount = runCatching { summary?.get("totalFindings")?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0
+                        Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).clickable { val decoded = runCatching { reportRepository.decodePatientReport(report) }.getOrNull(); selectedReport = decoded; detailUnavailable = decoded == null }) {
+                                Text("Medication safety report", fontWeight = FontWeight.SemiBold, color = ForestGreen)
                                 Spacer(Modifier.height(4.dp))
                                 Text(report.generatedAt ?: "Saved report", fontSize = 12.sp, color = TextTertiary)
                                 Spacer(Modifier.height(6.dp))
@@ -105,7 +122,7 @@ fun ReportsListScreen(
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = onViewReport,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
             ) {
                 Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))

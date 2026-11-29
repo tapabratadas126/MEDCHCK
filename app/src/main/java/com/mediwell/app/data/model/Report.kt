@@ -34,7 +34,7 @@ data class ReportGenerationResult(
 data class SavedReportEntity(
     @SerialName("id") val id: Long,
     @SerialName("generated_at") val generatedAt: String? = null,
-    @SerialName("patient_view_json") val patientViewJson: JsonElement
+    @SerialName("patient_view_json") val patientViewJson: JsonElement? = null
 )
 
 @Serializable
