@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -252,7 +253,10 @@ fun PatientViewContent(report: PatientViewReport, modifier: Modifier = Modifier)
                 }
             }
         } else {
-            items(report.findings.sortedBy { finding -> when { finding.severityBadge.contains("High", true) -> 0; finding.severityBadge.contains("Warning", true) -> 1; else -> 2 } }, key = { it.findingKey }) { finding ->
+            itemsIndexed(
+                items = report.findings.sortedBy { finding -> when { finding.severityBadge.contains("High", true) -> 0; finding.severityBadge.contains("Warning", true) -> 1; else -> 2 } },
+                key = { index, finding -> "finding-$index-${finding.findingKey}" }
+            ) { _, finding ->
                 PatientFindingItemCard(finding)
             }
         }
@@ -284,7 +288,10 @@ fun PatientViewContent(report: PatientViewReport, modifier: Modifier = Modifier)
                 )
             }
 
-            items(report.medicationDetails, key = { it.medicineName }) { medInfo ->
+            itemsIndexed(
+                items = report.medicationDetails,
+                key = { index, medInfo -> "medicine-$index-${medInfo.medicineName}" }
+            ) { _, medInfo ->
                 MedicationLabelCard(medInfo)
             }
         }
