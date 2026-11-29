@@ -136,7 +136,7 @@ class ReportRepository(
 
             val medicationLabelDetails = medications.map { med ->
                 val label = openFdaClient.fetchMedicationLabel(med.normalizedIngredient ?: med.rawName)
-                label.copy(composition = fetchComposition(med))
+                label.copy(composition = fetchComposition(med), sameComposition = fetchSameComposition(med))
             }
 
             val patientView = PatientViewReport(
@@ -205,6 +205,17 @@ class ReportRepository(
             Log.e(tag, "Report generation failed: ${e.message}", e)
             AppResult.Error("Failed to generate report: ${e.message}", e)
         }
+    }
+
+    private suspend fun fetchSameComposition(med: MedicationItem): List<Pair<String, String?>> {
+        val id = med.matchedBrandId ?: return emptyList()
+        return try {
+            val table = SupabaseClientProvider.postgrest.from("brand_ingredient_map")
+            val selected = table.select { filter { eq("product_id", id) }; limit(1) }.decodeList<BrandIngredientMapEntity>().firstOrNull() ?: return emptyList()
+            val composition = selected.activeIngredients?.takeIf { it.isNotBlank() } ?: return emptyList()
+            table.select { filter { eq("active_ingredients", composition); neq("product_id", id) }; order("brand_name", io.github.jan.supabase.postgrest.query.Order.ASCENDING); limit(50) }
+                .decodeList<BrandIngredientMapEntity>().map { it.brandName to it.manufacturer }
+        } catch (e: Exception) { Log.w(tag, "Same composition lookup failed: ${e.message}"); emptyList() }
     }
 
     suspend fun loadSavedReports(userId: String): AppResult<List<SavedReportEntity>> = withContext(Dispatchers.IO) {

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mediwell.app.data.model.MedicationInputForm
 import com.mediwell.app.data.model.MedicationItem
+import com.mediwell.app.data.model.BrandIngredientMapEntity
 import com.mediwell.app.data.ocr.OcrService
 import com.mediwell.app.data.repository.MedicationRepository
 import com.mediwell.app.util.AppResult
@@ -12,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 
 sealed class MedicationEntryState {
     data object Idle : MedicationEntryState()
@@ -33,6 +36,9 @@ class MedicationViewModel(
 
     private val _form = MutableStateFlow(MedicationInputForm())
     val form: StateFlow<MedicationInputForm> = _form.asStateFlow()
+    private val _brands = MutableStateFlow<List<BrandIngredientMapEntity>>(emptyList())
+    val brands: StateFlow<List<BrandIngredientMapEntity>> = _brands.asStateFlow()
+    private var searchJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -41,8 +47,13 @@ class MedicationViewModel(
     }
 
     fun updateName(name: String) {
-        _form.value = _form.value.copy(name = name)
+        _form.value = _form.value.copy(name = name, matchedBrandId = null)
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { delay(250); _brands.value = repository.searchMedicineBrands(name) }
     }
+    fun chooseBrand(row: BrandIngredientMapEntity) { _form.value = _form.value.copy(name=row.brandName, matchedBrandId=row.productId, compositions=listOf("")); _brands.value=emptyList() }
+    fun addComposition() { _form.value = _form.value.copy(compositions=_form.value.compositions + "") }
+    fun updateComposition(i:Int,v:String) { _form.value = _form.value.copy(compositions=_form.value.compositions.mapIndexed { n,s -> if(n==i)v else s }) }
 
     fun updateDose(dose: String) {
         _form.value = _form.value.copy(dose = dose)

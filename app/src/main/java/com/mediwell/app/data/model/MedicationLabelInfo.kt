@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 data class MedicationLabelInfo(
     val medicineName: String,
     val composition: String = "Not available in the medicine catalogue.",
+    val sameComposition: List<Pair<String, String?>> = emptyList(),
     val purpose: String,
     val typicalDosage: String,
     val administrationGuide: String,

@@ -49,7 +49,9 @@ data class MedicationItem(
     val route: String,
     val source: String,
     val normalizedIngredient: String? = null,
-    val isVerified: Boolean = false
+    val isVerified: Boolean = false,
+    val compositions: List<String> = emptyList(),
+    val activeIngredientsExact: String? = null
 ) {
     val displaySubtitle: String
         get() = listOfNotNull(
@@ -67,7 +69,9 @@ data class MedicationInputForm(
     val dose: String = "",
     val frequency: String = "Once daily",
     val route: String = "Oral",
-    val source: String = "manual_entry"
+    val source: String = "manual_entry",
+    val compositions: List<String> = listOf(""),
+    val matchedBrandId: String? = null
 ) {
     val isValid: Boolean
         get() = name.trim().length >= 2

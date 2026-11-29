@@ -499,6 +499,7 @@ private fun MedicationLabelCard(info: MedicationLabelInfo) {
             }
 
             ReferenceSectionBlock(title = "Composition", body = info.composition)
+            Column { Text("Same Composition", fontWeight = FontWeight.SemiBold); if (info.sameComposition.isEmpty()) Text("No other exact composition matches found") else info.sameComposition.forEach { (brand, maker) -> Text(listOfNotNull(brand, maker).joinToString(" • ")) } }
 
             // Sub-section 1: General uses (with truncation + Read more)
             ReferenceSectionBlockWithTruncate(

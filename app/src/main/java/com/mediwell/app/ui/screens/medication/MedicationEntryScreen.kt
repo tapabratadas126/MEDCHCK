@@ -88,6 +88,7 @@ fun MedicationEntryScreen(
 ) {
     val medications by viewModel.medications.collectAsState()
     val form by viewModel.form.collectAsState()
+    val brandSuggestions by viewModel.brands.collectAsState()
     val entryState by viewModel.entryState.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -341,6 +342,7 @@ fun MedicationEntryScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Medication Name Field
+                        ExposedDropdownMenuBox(expanded = brandSuggestions.isNotEmpty(), onExpandedChange = {}) {
                         OutlinedTextField(
                             value = form.name,
                             onValueChange = { viewModel.updateName(it) },
@@ -350,8 +352,20 @@ fun MedicationEntryScreen(
                                 Icon(Icons.Default.Medication, contentDescription = null, tint = TealPrimary)
                             },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable)
                         )
+                        ExposedDropdownMenu(expanded = brandSuggestions.isNotEmpty(), onDismissRequest = { }) {
+                            brandSuggestions.forEach { row -> DropdownMenuItem(text = { Text(row.brandName) }, onClick = { viewModel.chooseBrand(row) }) }
+                        }
+                        }
+
+                        Text("Composition", fontWeight = FontWeight.SemiBold)
+                        form.compositions.forEachIndexed { index, ingredient ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(value = ingredient, onValueChange = { viewModel.updateComposition(index,it) }, label={Text("Ingredient")}, modifier=Modifier.weight(1f))
+                                if (index == form.compositions.lastIndex) IconButton(onClick=viewModel::addComposition) { Icon(Icons.Default.Add, contentDescription="Add ingredient") }
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(12.dp))
 

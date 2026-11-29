@@ -12,6 +12,7 @@ import com.mediwell.app.util.AppResult
 import com.mediwell.app.util.Config
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +30,16 @@ class MedicationRepository(
 
     // Local in-memory cache for RxNorm lookups to avoid redundant API calls
     private val localRxNormCache = mutableMapOf<String, String>()
+
+    suspend fun searchMedicineBrands(query: String): List<BrandIngredientMapEntity> = withContext(Dispatchers.IO) {
+        try {
+            SupabaseClientProvider.postgrest.from("brand_ingredient_map").select {
+                filter { if (query.isNotBlank()) ilike("brand_name", "${query.trim()}%") }
+                order("brand_name", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                limit(20)
+            }.decodeList<BrandIngredientMapEntity>()
+        } catch (e: Exception) { Log.w(tag, "Brand search failed: ${e.message}"); emptyList() }
+    }
 
     /**
      * Add a medication through the full normalization pipeline:
@@ -53,7 +64,7 @@ class MedicationRepository(
             matchedRxcui = checkRxNormCache(rawName)
 
             // Step 2: Query brand_ingredient_map for Indian brands
-            val brandMatch = lookupIndianBrand(rawName)
+            val brandMatch = form.matchedBrandId?.let { findBrandById(it) } ?: lookupIndianBrand(rawName)
             if (brandMatch != null) {
                 matchedBrandId = brandMatch.productId
                 normalizedIngredient = brandMatch.primaryIngredient ?: brandMatch.activeIngredients
@@ -115,9 +126,16 @@ class MedicationRepository(
                 frequency = savedEntity.frequency ?: "",
                 route = savedEntity.route ?: "",
                 source = savedEntity.source,
-                normalizedIngredient = normalizedIngredient ?: entity.rawName,
-                isVerified = isVerified
+                normalizedIngredient = normalizedIngredient ?: itemIngredient(form),
+                isVerified = isVerified,
+                compositions = form.compositions.map { it.trim() }.filter { it.isNotBlank() }
             )
+
+            if (Config.isSupabaseConfigured && item.compositions.isNotEmpty()) {
+                SupabaseClientProvider.postgrest.from("medication_compositions").insert(item.compositions.map { text ->
+                    mapOf("medication_id" to savedEntity.id, "user_id" to userId, "ingredient_text" to text, "source" to "manual")
+                })
+            }
 
             _medications.value = _medications.value + item
             AppResult.Success(item)
@@ -126,6 +144,8 @@ class MedicationRepository(
             AppResult.Error("Could not add medication: ${e.message}", e)
         }
     }
+
+    private fun itemIngredient(form: MedicationInputForm) = form.compositions.map { it.trim() }.filter { it.isNotBlank() }.joinToString("; ").ifBlank { form.name.trim() }
 
     /**
      * Check rxnorm_cache table in Supabase or local cache.
@@ -199,6 +219,7 @@ class MedicationRepository(
                 }
                 .decodeList<MedicationEntity>()
 
+            val compositions = SupabaseClientProvider.postgrest.from("medication_compositions").select { filter { eq("user_id", userId) }; order("id", io.github.jan.supabase.postgrest.query.Order.ASCENDING) }.decodeList<Map<String, kotlinx.serialization.json.JsonElement>>().groupBy { it["medication_id"].toString().trim('"') }
             _medications.value = list.map { entity ->
                 MedicationItem(
                     id = entity.id.toString(),
@@ -211,13 +232,16 @@ class MedicationRepository(
                     route = entity.route ?: "",
                     source = entity.source,
                     normalizedIngredient = entity.rawName,
-                    isVerified = entity.matchedRxcui != null
+                    isVerified = entity.matchedRxcui != null,
+                    compositions = compositions[entity.id.toString()].orEmpty().mapNotNull { it["ingredient_text"]?.toString()?.trim('"') }
                 )
             }
         } catch (e: Exception) {
             Log.w(tag, "Could not load medications from Supabase: ${e.message}")
         }
     }
+
+    private suspend fun findBrandById(id: String) = try { SupabaseClientProvider.postgrest.from("brand_ingredient_map").select { filter { eq("product_id", id) }; limit(1) }.decodeList<BrandIngredientMapEntity>().firstOrNull() } catch (_: Exception) { null }
 
     /**
      * Delete a medication by ID.
