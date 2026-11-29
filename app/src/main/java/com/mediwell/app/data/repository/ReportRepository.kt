@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -136,7 +137,10 @@ class ReportRepository(
 
             val medicationLabelDetails = medications.map { med ->
                 val label = openFdaClient.fetchMedicationLabel(med.normalizedIngredient ?: med.rawName)
-                label.copy(composition = fetchComposition(med), sameComposition = fetchSameComposition(med))
+                val brandText = fetchComposition(med)
+                val ingredients = parseComposition(brandText)
+                val alerts = ingredients.mapNotNull { (name, _) -> allergies.firstOrNull { it.allergenName.equals(name, true) }?.let { "⚠ Contains $name, which matches your recorded allergy to ${it.allergenName}" } }
+                label.copy(composition = brandText, parsedIngredients = ingredients, allergyAlerts = alerts, sameComposition = fetchSameComposition(med))
             }
 
             val patientView = PatientViewReport(
@@ -217,6 +221,18 @@ class ReportRepository(
                 .decodeList<BrandIngredientMapEntity>().map { it.brandName to it.manufacturer }
         } catch (e: Exception) { Log.w(tag, "Same composition lookup failed: ${e.message}"); emptyList() }
     }
+
+    private fun parseComposition(raw: String): List<Pair<String, String?>> {
+        val entry = Regex("""['\"]name['\"]\s*:\s*['\"]([^'\"]+)['\"](?:.*?['\"]strength['\"]\s*:\s*['\"]([^'\"]+)['\"])?""", RegexOption.DOT_MATCHES_ALL)
+        return entry.findAll(raw).map { it.groupValues[1].trim() to it.groupValues.getOrNull(2)?.trim()?.takeIf(String::isNotBlank) }.toList()
+    }
+
+    suspend fun deleteSavedReport(userId: String, reportId: Long): AppResult<Unit> = withContext(Dispatchers.IO) {
+        try { SupabaseClientProvider.postgrest.from("reports").delete { filter { eq("user_id", userId); eq("id", reportId) } }; AppResult.Success(Unit) }
+        catch (e: Exception) { AppResult.Error("Could not delete report: ${e.localizedMessage}", e) }
+    }
+
+    fun decodePatientReport(report: SavedReportEntity): PatientViewReport = json.decodeFromJsonElement(report.patientViewJson)
 
     suspend fun loadSavedReports(userId: String): AppResult<List<SavedReportEntity>> = withContext(Dispatchers.IO) {
         if (!Config.isSupabaseConfigured) return@withContext AppResult.Success(emptyList())

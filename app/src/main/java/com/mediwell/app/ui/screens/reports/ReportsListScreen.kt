@@ -1,6 +1,7 @@
 package com.mediwell.app.ui.screens.reports
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +16,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediwell.app.data.model.SavedReportEntity
+import com.mediwell.app.data.model.PatientViewReport
+import com.mediwell.app.ui.screens.report.PatientViewContent
 import com.mediwell.app.data.repository.ReportRepository
 import com.mediwell.app.ui.theme.*
 import com.mediwell.app.util.AppResult
@@ -34,6 +37,8 @@ fun ReportsListScreen(
     var reports by remember { mutableStateOf<List<SavedReportEntity>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var selectedReport by remember { mutableStateOf<PatientViewReport?>(null) }
+    var deleteTarget by remember { mutableStateOf<SavedReportEntity?>(null) }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
@@ -55,13 +60,14 @@ fun ReportsListScreen(
         containerColor = Ivory,
         topBar = {
             TopAppBar(
-                title = { Text("Reports", fontWeight = FontWeight.SemiBold, color = TextPrimary) },
+                title = { Text(if (selectedReport == null) "Reports" else "Saved Safety Report", fontWeight = FontWeight.SemiBold, color = TextPrimary) },
+                navigationIcon = { if (selectedReport != null) IconButton(onClick = { selectedReport = null }) { Icon(Icons.Default.ArrowBack, "Back to reports") } },
                 actions = { IconButton(onClick = ::refresh) { Icon(Icons.Default.Refresh, "Refresh reports") } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Ivory)
             )
         }
     ) { innerPadding ->
-        Column(
+        if (selectedReport != null) PatientViewContent(selectedReport!!) else Column(
             Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -84,13 +90,13 @@ fun ReportsListScreen(
                         val medicationCount = summary["totalMedicationsChecked"]?.jsonPrimitive?.intOrNull ?: 0
                         val findingCount = summary["totalFindings"]?.jsonPrimitive?.intOrNull ?: 0
                         Surface(color = White, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp)) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).clickable { runCatching { selectedReport = reportRepository.decodePatientReport(report) } }) {
                                 Text("Medication Safety Summary", fontWeight = FontWeight.SemiBold, color = ForestGreen)
                                 Spacer(Modifier.height(4.dp))
                                 Text(report.generatedAt ?: "Saved report", fontSize = 12.sp, color = TextTertiary)
                                 Spacer(Modifier.height(6.dp))
                                 Text("$medicationCount medicine(s) checked • $findingCount safety notice(s)", fontSize = 13.sp, color = TextSecondary)
-                            }
+                            }; IconButton(onClick = { deleteTarget = report }) { Icon(Icons.Default.Delete, "Delete report", tint = CriticalRed) } }
                         }
                     }
                 }
@@ -107,5 +113,8 @@ fun ReportsListScreen(
                 Text("Run New Safety Check")
             }
         }
+    }
+    deleteTarget?.let { target ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete saved report?") }, text = { Text("This report will be permanently deleted.") }, confirmButton = { TextButton(onClick = { scope.launch { when (reportRepository.deleteSavedReport(userId, target.id)) { is AppResult.Success -> { reports = reports.filterNot { it.id == target.id }; deleteTarget = null }; is AppResult.Error -> { error = "Could not delete report"; deleteTarget = null }; else -> Unit } } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
 }

@@ -141,7 +141,7 @@ fun ReportScreen(
 }
 
 @Composable
-private fun PatientViewContent(report: PatientViewReport) {
+fun PatientViewContent(report: PatientViewReport) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -473,6 +473,7 @@ private fun MedicationLabelCard(info: MedicationLabelInfo) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header with larger, bolder medicine name and badge
+            info.allergyAlerts.forEach { alert -> Surface(color = CriticalRed.copy(alpha = .12f), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) { Text(alert, color = CriticalRed, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp)) } }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -498,8 +499,19 @@ private fun MedicationLabelCard(info: MedicationLabelInfo) {
                 }
             }
 
-            ReferenceSectionBlock(title = "Composition", body = info.composition)
-            Column { Text("Same Composition", fontWeight = FontWeight.SemiBold); if (info.sameComposition.isEmpty()) Text("No other exact composition matches found") else info.sameComposition.forEach { (brand, maker) -> Text(listOfNotNull(brand, maker).joinToString(" • ")) } }
+            Column(Modifier.fillMaxWidth().background(White, RoundedCornerShape(10.dp)).padding(12.dp)) {
+                Text("Composition", fontWeight = FontWeight.Bold, color = ForestGreen)
+                val parts = info.parsedIngredients
+                if (parts.isNotEmpty()) parts.forEach { (name, strength) -> Text(listOfNotNull(name, strength).joinToString(" — "), color = TextPrimary) }
+                else Text(info.composition, color = TextSecondary)
+            }
+            var showAllComposition by remember(info.medicineName) { mutableStateOf(false) }
+            Column(Modifier.fillMaxWidth().background(White, RoundedCornerShape(10.dp)).padding(12.dp)) {
+                Text("Same Composition", fontWeight = FontWeight.Bold, color = ForestGreen)
+                val visible = if (showAllComposition) info.sameComposition else info.sameComposition.take(3)
+                if (visible.isEmpty()) Text("No other exact composition matches found") else visible.forEach { (brand, maker) -> Text(listOfNotNull(brand, maker).joinToString(" · ")) }
+                if (info.sameComposition.size > 3) TextButton(onClick = { showAllComposition = !showAllComposition }) { Text(if (showAllComposition) "Show less" else "View all (${info.sameComposition.size})") }
+            }
 
             // Sub-section 1: General uses (with truncation + Read more)
             ReferenceSectionBlockWithTruncate(
