@@ -88,16 +88,15 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
         NavHost(
             navController    = navController,
             startDestination = Screen.Auth.route,
-            modifier         = Modifier.fillMaxSize()
+            // The floating pill is 62dp tall, sits 22dp from the bottom, and needs an extra 16dp touch/visual gap.
+            modifier         = Modifier.fillMaxSize().padding(bottom = if (showBottomBar) 100.dp else 0.dp)
         ) {
             // ── Auth (pre-login, no bottom bar) ──────────────────────────────
             composable(Screen.Auth.route) {
                 val vm: AuthViewModel = viewModel { AuthViewModel(authRepository) }
                 AuthScreen(viewModel = vm, onAuthSuccess = {
                     coroutineScope.launch {
-                        val userId = authRepository.getCurrentUserId()
-                        val next = if (profileRepository.hasSeenOnboarding(userId)) Screen.Dashboard.route else Screen.Onboarding.route
-                        navController.navigate(next) { popUpTo(Screen.Auth.route) { inclusive = true } }
+                        navController.navigate(Screen.Onboarding.route) { popUpTo(Screen.Auth.route) { inclusive = true } }
                     }
                 })
             }

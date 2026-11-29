@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 val Ivory           = Color(0xFFF7F6F1) // page background
 val ForestGreen     = Color(0xFF243F36) // primary brand colour
 val ForestGreenDark = Color(0xFF1A2E27) // pressed / darker shade
-val White           = Color(0xFFFFFFFF)
+val White           = Color(0xFFF9FBF8) // warm tonal surface; avoid stark white panels
 val BorderGray      = Color(0xFFE4E5DF) // subtle borders
 val SageGreen       = Color(0xFFE9EFE9) // secondary surfaces / chips
 val SageGreenDark   = Color(0xFFD0DBCF) // hover state on sage
