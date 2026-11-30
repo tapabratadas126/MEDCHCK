@@ -38,7 +38,7 @@ class AuthRepository(private val context: Context) {
         when (status) {
             is SessionStatus.Authenticated -> {
                 val user = status.session.user
-                if (user != null) {
+                if (user != null && user.id.isValidUuid()) {
                     UserSession(
                         userId = user.id,
                         email = user.email,
@@ -46,20 +46,14 @@ class AuthRepository(private val context: Context) {
                     )
                 } else null
             }
-            else -> cachedDemoSession
+            else -> null
         }
     }
-
-    private var cachedDemoSession: UserSession? = null
 
     /**
      * Get the current active user ID for database operations.
      */
-    fun getCurrentUserId(): String {
-        return supabaseAuth.currentUserOrNull()?.id 
-            ?: cachedDemoSession?.userId 
-            ?: "guest_user_${UUID.randomUUID().toString().take(8)}"
-    }
+    fun getCurrentUserId(): String? = supabaseAuth.currentUserOrNull()?.id?.takeIf { it.isValidUuid() }
 
     /**
      * Authenticates an existing user using Supabase Email + Password.
@@ -99,6 +93,9 @@ class AuthRepository(private val context: Context) {
                     "Invalid email or password. Please verify and try again."
                 e.message?.contains("Email not confirmed", ignoreCase = true) == true ->
                     "Please confirm your email address before logging in."
+                e.message?.contains("email rate limit exceeded", ignoreCase = true) == true ||
+                    e.message?.contains("over_email_send_rate_limit", ignoreCase = true) == true ->
+                    "Too many confirmation emails have been requested. Please wait before trying again. If this keeps happening, the account email provider needs attention."
                 else -> e.localizedMessage ?: "Failed to sign in. Please try again."
             }
             return AppResult.Error(friendlyMessage, e)
@@ -153,6 +150,9 @@ class AuthRepository(private val context: Context) {
                     "An account with this email already exists. Please sign in instead."
                 e.message?.contains("Password should be", ignoreCase = true) == true ->
                     "Password is too weak. Please use at least 6 characters."
+                e.message?.contains("email rate limit exceeded", ignoreCase = true) == true ||
+                    e.message?.contains("over_email_send_rate_limit", ignoreCase = true) == true ->
+                    "Too many confirmation emails have been requested. Please wait before trying again. If this keeps happening, the account email provider needs attention."
                 else -> e.localizedMessage ?: "Failed to create account. Please try again."
             }
             return AppResult.Error(friendlyMessage, e)
@@ -166,8 +166,7 @@ class AuthRepository(private val context: Context) {
     suspend fun signInWithGoogle(serverClientId: String? = null): AppResult<UserSession> {
         try {
             if (!Config.isSupabaseConfigured) {
-                Log.w(tag, "Supabase anon key is a placeholder. Using demo authenticated session.")
-                return continueWithDemoSession("Dr. Guest (Demo)", "guest.patient@mediwell.app")
+                return AppResult.Error("Supabase authentication is not configured. Sign-in is unavailable right now.")
             }
 
             // If a Google Web Client ID is available, use Credential Manager
@@ -213,7 +212,7 @@ class AuthRepository(private val context: Context) {
             }
 
             // Fallback for demo/development when Web Client ID is not yet provisioned in Google Cloud Console
-            return continueWithDemoSession("Prototype User", "user@mediwell-prototype.app")
+            return AppResult.Error("Google Sign-In is not configured for this app yet. Please sign in with email and password.")
         } catch (e: GetCredentialException) {
             Log.e(tag, "Credential Manager error: ${e.message}", e)
             return AppResult.Error("Google Sign-In failed: ${e.message}", e)
@@ -223,22 +222,7 @@ class AuthRepository(private val context: Context) {
         }
     }
 
-    /**
-     * Allows seamless testing in development/prototype environments without blocking the user.
-     */
-    fun continueWithDemoSession(name: String, email: String): AppResult<UserSession> {
-        val session = UserSession(
-            userId = "prototype_user_001",
-            email = email,
-            displayName = name,
-            isAnonymous = true
-        )
-        cachedDemoSession = session
-        return AppResult.Success(session)
-    }
-
     suspend fun signOut() {
-        cachedDemoSession = null
         try {
             if (Config.isSupabaseConfigured) {
                 supabaseAuth.signOut()
@@ -247,4 +231,8 @@ class AuthRepository(private val context: Context) {
             Log.e(tag, "Sign out error: ${e.message}")
         }
     }
+
+    private fun String.isValidUuid(): Boolean = runCatching {
+        UUID.fromString(this).toString().equals(this, ignoreCase = true)
+    }.getOrDefault(false)
 }

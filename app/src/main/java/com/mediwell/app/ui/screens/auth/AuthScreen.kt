@@ -135,6 +135,17 @@ fun AuthScreen(
                             )
                         }
                         Spacer(Modifier.height(16.dp))
+                    } else if (uiState is AuthUiState.EmailConfirmationRequired) {
+                        val confirmation = uiState as AuthUiState.EmailConfirmationRequired
+                        Surface(shape = RoundedCornerShape(8.dp), color = SageGreen) {
+                            Text(
+                                text = "Account created. Confirm the link sent to ${confirmation.email}, then return here and sign in.",
+                                modifier = Modifier.padding(12.dp),
+                                color = ForestGreen,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
                     }
 
                     // Email field

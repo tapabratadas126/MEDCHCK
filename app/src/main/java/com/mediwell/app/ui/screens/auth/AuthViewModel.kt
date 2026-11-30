@@ -14,6 +14,7 @@ sealed class AuthUiState {
     data object Idle : AuthUiState()
     data object Loading : AuthUiState()
     data class Authenticated(val session: UserSession) : AuthUiState()
+    data class EmailConfirmationRequired(val email: String) : AuthUiState()
     data class Error(val message: String) : AuthUiState()
 }
 
@@ -62,7 +63,7 @@ class AuthViewModel(
     }
 
     fun clearError() {
-        if (_uiState.value is AuthUiState.Error) {
+        if (_uiState.value is AuthUiState.Error || _uiState.value is AuthUiState.EmailConfirmationRequired) {
             _uiState.value = AuthUiState.Idle
         }
     }
@@ -86,7 +87,13 @@ class AuthViewModel(
 
             when (result) {
                 is AppResult.Success -> {
-                    _uiState.value = AuthUiState.Authenticated(result.data)
+                    _uiState.value = when {
+                        result.data.userId == "pending_confirmation" ->
+                            AuthUiState.EmailConfirmationRequired(currentEmail)
+                        authRepository.getCurrentUserId() == result.data.userId ->
+                            AuthUiState.Authenticated(result.data)
+                        else -> AuthUiState.Error("Sign-in did not create an active account session. Please try signing in again.")
+                    }
                 }
                 is AppResult.Error -> {
                     _uiState.value = AuthUiState.Error(result.message)
@@ -101,20 +108,17 @@ class AuthViewModel(
             _uiState.value = AuthUiState.Loading
             when (val result = authRepository.signInWithGoogle(serverClientId)) {
                 is AppResult.Success -> {
-                    _uiState.value = AuthUiState.Authenticated(result.data)
+                    _uiState.value = if (authRepository.getCurrentUserId() == result.data.userId) {
+                        AuthUiState.Authenticated(result.data)
+                    } else {
+                        AuthUiState.Error("Google Sign-In did not create an active account session. Please try again.")
+                    }
                 }
                 is AppResult.Error -> {
                     _uiState.value = AuthUiState.Error(result.message)
                 }
                 is AppResult.Loading -> Unit
             }
-        }
-    }
-
-    fun continueAsDemoUser() {
-        val result = authRepository.continueWithDemoSession("Prototype User", "patient@mediwell.app")
-        if (result is AppResult.Success) {
-            _uiState.value = AuthUiState.Authenticated(result.data)
         }
     }
 

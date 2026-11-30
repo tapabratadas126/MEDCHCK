@@ -77,6 +77,17 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
     val reportRepository    = remember { ReportRepository(geminiClient) }
     val profileRepository   = remember { ProfileRepository() }
 
+    // Observe session changes so protected destinations recompose if the session ends.
+    val authenticatedSession by authRepository.currentUserSession.collectAsState(initial = null)
+    val currentUserId = authRepository.getCurrentUserId()
+        ?.takeIf { authenticatedSession?.userId == null || authenticatedSession?.userId == it }
+    val onAuthenticationRequired = {
+        navController.navigate(Screen.Auth.route) {
+            popUpTo(0) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination  = navBackStackEntry?.destination
 
@@ -103,104 +114,113 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
             }
 
             composable(Screen.Onboarding.route) {
-                val userId = authRepository.getCurrentUserId()
-                OnboardingScreen(onFinish = {
-                    coroutineScope.launch { runCatching { profileRepository.markOnboardingSeen(userId) }; navController.navigate(Screen.Dashboard.route) { popUpTo(Screen.Onboarding.route) { inclusive = true } } }
-                })
+                RequireAuthenticatedUserId(currentUserId, onAuthenticationRequired) { userId ->
+                    OnboardingScreen(onFinish = {
+                        coroutineScope.launch { runCatching { profileRepository.markOnboardingSeen(userId) }; navController.navigate(Screen.Dashboard.route) { popUpTo(Screen.Onboarding.route) { inclusive = true } } }
+                    })
+                }
             }
 
             // ── Dashboard ────────────────────────────────────────────────────
             composable(Screen.Dashboard.route) {
-                val userId = authRepository.getCurrentUserId()
-                val vm: DashboardViewModel = viewModel {
-                    DashboardViewModel(medicationRepository, reportRepository, profileRepository, userId)
-                }
-                DashboardScreen(
-                    viewModel      = vm,
-                    onUploadRx     = { navController.navigate(Screen.Prescriptions.route) },
-                    onViewProfile  = { navController.navigate(Screen.Profile.route) },
-                    onViewReport   = { navController.navigate(Screen.Reports.route) },
-                    onSignOut      = {
-                        coroutineScope.launch { authRepository.signOut() }
-                        navController.navigate(Screen.Auth.route) {
-                            popUpTo(0) { inclusive = true }
-                        }
+                RequireAuthenticatedUserId(currentUserId, onAuthenticationRequired) { userId ->
+                    val vm: DashboardViewModel = viewModel {
+                        DashboardViewModel(medicationRepository, reportRepository, profileRepository, userId)
                     }
-                )
+                    DashboardScreen(
+                        viewModel      = vm,
+                        onUploadRx     = { navController.navigate(Screen.Prescriptions.route) },
+                        onViewProfile  = { navController.navigate(Screen.Profile.route) },
+                        onViewReport   = { navController.navigate(Screen.Reports.route) },
+                        onSignOut      = {
+                            coroutineScope.launch { authRepository.signOut() }
+                            navController.navigate(Screen.Auth.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
             }
 
             // ── Prescriptions / Medication entry ─────────────────────────────
             composable(Screen.Prescriptions.route) {
-                val userId = authRepository.getCurrentUserId()
-                val vm: MedicationViewModel = viewModel {
-                    MedicationViewModel(medicationRepository, userId)
-                }
-                MedicationEntryScreen(
-                    viewModel       = vm,
-                    onRunSafetyCheck= { navController.navigate(Screen.Report.route) },
-                    onSignOut       = {
-                        coroutineScope.launch { authRepository.signOut() }
-                        navController.navigate(Screen.Auth.route) {
-                            popUpTo(0) { inclusive = true }
-                        }
+                RequireAuthenticatedUserId(currentUserId, onAuthenticationRequired) { userId ->
+                    val vm: MedicationViewModel = viewModel {
+                        MedicationViewModel(medicationRepository, userId)
                     }
-                )
+                    MedicationEntryScreen(
+                        viewModel       = vm,
+                        onRunSafetyCheck= { navController.navigate(Screen.Report.route) },
+                        onSignOut       = {
+                            coroutineScope.launch { authRepository.signOut() }
+                            navController.navigate(Screen.Auth.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
             }
 
             // Legacy route alias kept for existing back-stack entries
             composable(Screen.MedicationEntry.route) {
-                val userId = authRepository.getCurrentUserId()
-                val vm: MedicationViewModel = viewModel {
-                    MedicationViewModel(medicationRepository, userId)
-                }
-                MedicationEntryScreen(
-                    viewModel       = vm,
-                    onRunSafetyCheck= { navController.navigate(Screen.Report.route) },
-                    onSignOut       = {
-                        coroutineScope.launch { authRepository.signOut() }
-                        navController.navigate(Screen.Auth.route) {
-                            popUpTo(0) { inclusive = true }
-                        }
+                RequireAuthenticatedUserId(currentUserId, onAuthenticationRequired) { userId ->
+                    val vm: MedicationViewModel = viewModel {
+                        MedicationViewModel(medicationRepository, userId)
                     }
-                )
+                    MedicationEntryScreen(
+                        viewModel       = vm,
+                        onRunSafetyCheck= { navController.navigate(Screen.Report.route) },
+                        onSignOut       = {
+                            coroutineScope.launch { authRepository.signOut() }
+                            navController.navigate(Screen.Auth.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
             }
 
             // ── Safety Report (detail) ────────────────────────────────────────
             composable(Screen.Report.route) {
-                val userId           = authRepository.getCurrentUserId()
-                val currentMedications = medicationRepository.medications.value
-                val vm: ReportViewModel = viewModel {
-                    ReportViewModel(safetyEngine, reportRepository, profileRepository, userId, currentMedications)
+                RequireAuthenticatedUserId(currentUserId, onAuthenticationRequired) { userId ->
+                    val currentMedications = medicationRepository.medications.value
+                    val vm: ReportViewModel = viewModel {
+                        ReportViewModel(safetyEngine, reportRepository, profileRepository, userId, currentMedications)
+                    }
+                    ReportScreen(viewModel = vm, onBack = { navController.popBackStack() })
                 }
-                ReportScreen(viewModel = vm, onBack = { navController.popBackStack() })
             }
 
             // ── Medicine Library ──────────────────────────────────────────────
             composable(Screen.MedicineLibrary.route) {
-                MedicineLibraryScreen(
-                    medications = medicationRepository.medications.value,
-                    onBack      = { navController.popBackStack() }
-                )
+                RequireAuthenticatedUserId(currentUserId, onAuthenticationRequired) {
+                    MedicineLibraryScreen(
+                        medications = medicationRepository.medications.value,
+                        onBack      = { navController.popBackStack() }
+                    )
+                }
             }
 
             // ── Reports history ───────────────────────────────────────────────
             composable(Screen.Reports.route) {
-                val userId = authRepository.getCurrentUserId()
-                ReportsListScreen(
-                    userId     = userId,
-                    reportRepository = reportRepository,
-                    onViewReport= { navController.navigate(Screen.Report.route) },
-                    onBack      = { navController.popBackStack() }
-                )
+                RequireAuthenticatedUserId(currentUserId, onAuthenticationRequired) { userId ->
+                    ReportsListScreen(
+                        userId     = userId,
+                        reportRepository = reportRepository,
+                        onViewReport= { navController.navigate(Screen.Report.route) },
+                        onBack      = { navController.popBackStack() }
+                    )
+                }
             }
 
             // ── Profile ───────────────────────────────────────────────────────
             composable(Screen.Profile.route) {
-                val userId = authRepository.getCurrentUserId()
-                val vm: ProfileViewModel = viewModel {
-                    ProfileViewModel(profileRepository, userId)
+                RequireAuthenticatedUserId(currentUserId, onAuthenticationRequired) { userId ->
+                    val vm: ProfileViewModel = viewModel {
+                        ProfileViewModel(profileRepository, userId)
+                    }
+                    ProfileScreen(viewModel = vm)
                 }
-                ProfileScreen(viewModel = vm)
             }
         }
         if (showBottomBar) {
@@ -209,6 +229,22 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
                 FloatingBottomNav(selectedIndex) { item -> navController.navigate(item.route) { popUpTo(navController.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
             }
         }
+    }
+}
+
+@Composable
+private fun RequireAuthenticatedUserId(
+    userId: String?,
+    onAuthenticationRequired: () -> Unit,
+    content: @Composable (String) -> Unit
+) {
+    if (userId == null) {
+        LaunchedEffect(Unit) { onAuthenticationRequired() }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Your session ended. Please sign in again.", color = TextSecondary)
+        }
+    } else {
+        content(userId)
     }
 }
 
