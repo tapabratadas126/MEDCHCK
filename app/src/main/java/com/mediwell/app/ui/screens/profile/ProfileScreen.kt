@@ -14,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediwell.app.data.model.AllergyRecord
+import com.mediwell.app.ui.components.MedchckOutlinedField
+import com.mediwell.app.ui.components.SectionHeading
 import com.mediwell.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,9 +76,14 @@ fun ProfileScreen(viewModel: ProfileViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
+            Text(
+                "Keep the health details used in your safety reviews up to date.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
             // ── Personal information section ──────────────────────────────────
             ProfileSection(title = "Personal Information", icon = Icons.Default.Person) {
                 ProfileTextField(
@@ -138,7 +145,7 @@ fun ProfileScreen(viewModel: ProfileViewModel) {
 
                 if (allergies.isEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                         color = Ivory,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -252,14 +259,17 @@ fun ProfileScreen(viewModel: ProfileViewModel) {
             }
 
             // ── Not-provided notice ───────────────────────────────────────────
-            Surface(shape = RoundedCornerShape(10.dp), color = InfoBlueBg, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "ℹ️  Unanswered fields are shown as \"Not provided\". They are never interpreted as negative medical history.",
-                    modifier  = Modifier.padding(14.dp),
-                    fontSize  = 11.sp,
-                    color     = InfoBlue,
-                    lineHeight = 15.sp
-                )
+            Surface(shape = RoundedCornerShape(16.dp), color = InfoBlueBg, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Default.Info, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "Unanswered fields are shown as \"Not provided\". They are never interpreted as negative medical history.",
+                        fontSize = 12.sp,
+                        color = InfoBlue,
+                        lineHeight = 17.sp
+                    )
+                }
             }
 
             // ── Save button ───────────────────────────────────────────────────
@@ -267,7 +277,7 @@ fun ProfileScreen(viewModel: ProfileViewModel) {
                 onClick  = viewModel::save,
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 enabled  = saveState !is ProfileSaveState.Saving,
-                shape    = RoundedCornerShape(12.dp),
+                shape    = RoundedCornerShape(16.dp),
                 colors   = ButtonDefaults.buttonColors(containerColor = ForestGreen)
             ) {
                 if (saveState is ProfileSaveState.Saving) {
@@ -289,7 +299,7 @@ private fun AllergyItemRow(
     onDelete: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = SageGreen,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -312,7 +322,7 @@ private fun AllergyItemRow(
                             "moderate" -> ReviewAmberBg to ReviewAmber
                             else       -> White to ForestGreen
                         }
-                        Surface(shape = RoundedCornerShape(4.dp), color = bg) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = bg) {
                             Text(
                                 record.severity,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -331,17 +341,17 @@ private fun AllergyItemRow(
                     )
                 }
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Edit, "Edit allergy", tint = ForestGreen, modifier = Modifier.size(18.dp))
+            IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Edit, "Edit allergy", tint = ForestGreen, modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.DeleteOutline, "Delete allergy", tint = CriticalRed, modifier = Modifier.size(18.dp))
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.DeleteOutline, "Delete allergy", tint = CriticalRed, modifier = Modifier.size(20.dp))
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun AllergyEditorDialog(
     initial: AllergyRecord?,
@@ -365,24 +375,22 @@ private fun AllergyEditorDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                MedchckOutlinedField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Allergen / Medicine Name *") },
-                    placeholder = { Text("e.g., Penicillin, Sulfa, Ibuprofen") },
-                    singleLine = true,
+                    label = "Allergen or medicine name *",
+                    placeholder = "e.g., Penicillin, Sulfa, Ibuprofen",
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                MedchckOutlinedField(
                     value = reaction,
                     onValueChange = { reaction = it },
-                    label = { Text("Reported Reaction (optional)") },
-                    placeholder = { Text("e.g., Rash, hives, swelling") },
-                    singleLine = true,
+                    label = "Reported reaction (optional)",
+                    placeholder = "e.g., Rash, hives, swelling",
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Severity", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TextSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     severityOptions.forEach { opt ->
                         FilterChip(
                             selected = severity == opt,
@@ -416,33 +424,22 @@ private fun ProfileSection(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(shape = RoundedCornerShape(16.dp), color = White, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, tint = ForestGreen, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = ForestGreen)
-            }
-            Spacer(Modifier.height(14.dp))
-            content()
-        }
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeading(title = title, icon = icon)
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = BorderGray, thickness = 1.dp)
+        Spacer(Modifier.height(12.dp))
+        content()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileTextField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
-        value         = value,
+    MedchckOutlinedField(
+        value = value,
         onValueChange = onValueChange,
-        label         = { Text(label) },
-        modifier      = Modifier.fillMaxWidth(),
-        singleLine    = true,
-        shape         = RoundedCornerShape(10.dp),
-        colors        = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = ForestGreen,
-            focusedLabelColor  = ForestGreen
-        )
+        label = label,
+        modifier = Modifier.fillMaxWidth()
     )
 }
 
@@ -492,7 +489,7 @@ private fun ChipListEditor(
             placeholder   = { Text("Add…", fontSize = 12.sp) },
             modifier      = Modifier.weight(1f),
             singleLine    = true,
-            shape         = RoundedCornerShape(8.dp),
+            shape         = RoundedCornerShape(12.dp),
             textStyle     = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
             colors        = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = ForestGreen,

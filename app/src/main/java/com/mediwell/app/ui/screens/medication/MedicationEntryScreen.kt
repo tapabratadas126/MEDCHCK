@@ -49,7 +49,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -72,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.mediwell.app.data.model.MedicationItem
 import com.mediwell.app.ui.components.AppTopBar
+import com.mediwell.app.ui.components.MedchckOutlinedField
 import com.mediwell.app.ui.theme.TealContainer
 import com.mediwell.app.ui.theme.TealOnContainer
 import com.mediwell.app.ui.theme.TealPrimary
@@ -204,8 +204,8 @@ fun MedicationEntryScreen(
             // Header Explanation
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = TealContainer),
-                    shape = RoundedCornerShape(12.dp)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
@@ -255,7 +255,7 @@ fun MedicationEntryScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         if (entryState is MedicationEntryState.ScanningOcr) {
                             CircularProgressIndicator(
@@ -290,7 +290,7 @@ fun MedicationEntryScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.Image, contentDescription = "Gallery", tint = TealPrimary)
                         Spacer(modifier = Modifier.width(6.dp))
@@ -303,7 +303,7 @@ fun MedicationEntryScreen(
             item {
                 Column {
                     Text(
-                        text = "Quick Clinical Prototypes:",
+                        text = "Example medication entries",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -326,7 +326,7 @@ fun MedicationEntryScreen(
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
@@ -343,11 +343,11 @@ fun MedicationEntryScreen(
 
                         // Medication Name Field
                         ExposedDropdownMenuBox(expanded = brandSuggestions.isNotEmpty(), onExpandedChange = {}) {
-                        OutlinedTextField(
+                        MedchckOutlinedField(
                             value = form.name,
                             onValueChange = { viewModel.updateName(it) },
-                            label = { Text("Medication Name (Brand or Generic)") },
-                            placeholder = { Text("e.g. Warfarin, Dolo, Lipitor") },
+                            label = "Medicine name",
+                            placeholder = "Brand or generic name",
                             leadingIcon = {
                                 Icon(Icons.Default.Medication, contentDescription = null, tint = TealPrimary)
                             },
@@ -359,10 +359,10 @@ fun MedicationEntryScreen(
                         }
                         }
 
-                        Text("Composition", fontWeight = FontWeight.SemiBold)
+                        Text("Composition", fontWeight = FontWeight.SemiBold, color = ForestGreenDark, fontSize = 14.sp)
                         form.compositions.forEachIndexed { index, ingredient ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(value = ingredient, onValueChange = { viewModel.updateComposition(index,it) }, label={Text("Ingredient")}, modifier=Modifier.weight(1f))
+                                MedchckOutlinedField(value = ingredient, onValueChange = { viewModel.updateComposition(index, it) }, label = "Ingredient", modifier = Modifier.weight(1f))
                                 if (index == form.compositions.lastIndex) IconButton(onClick=viewModel::addComposition) { Icon(Icons.Default.Add, contentDescription="Add ingredient") }
                             }
                         }
@@ -370,12 +370,11 @@ fun MedicationEntryScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Dose Field
-                        OutlinedTextField(
+                        MedchckOutlinedField(
                             value = form.dose,
                             onValueChange = { viewModel.updateDose(it) },
-                            label = { Text("Dose & Strength") },
-                            placeholder = { Text("e.g. 500 mg, 1 tablet, 10 ml") },
-                            singleLine = true,
+                            label = "Dose & strength",
+                            placeholder = "e.g. 500 mg, 1 tablet, 10 ml",
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -404,7 +403,7 @@ fun MedicationEntryScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
                         ) {
                             if (entryState is MedicationEntryState.Normalizing) {
@@ -475,7 +474,7 @@ fun MedicationEntryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
                 ) {
                     Icon(Icons.Default.Search, contentDescription = null)
@@ -499,7 +498,7 @@ private fun MedicationCard(
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(
@@ -539,8 +538,8 @@ private fun MedicationCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "RxCUI: ${item.matchedRxcui} • Ingredient: ${item.normalizedIngredient ?: item.rawName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF6E787C)
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextTertiary
                     )
                 }
             }
@@ -549,7 +548,7 @@ private fun MedicationCard(
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Remove",
-                    tint = Color(0xFF8C9396)
+                    tint = TextTertiary
                 )
             }
         }
@@ -560,7 +559,7 @@ private fun MedicationCard(
 private fun PresetChip(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .background(color = Color(0xFFE9F1F3), shape = RoundedCornerShape(16.dp))
+            .background(color = SageGreen, shape = RoundedCornerShape(12.dp))
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
@@ -584,11 +583,11 @@ private fun FrequencyDropdown(selected: String, onSelect: (String) -> Unit) {
         onExpandedChange = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth()
     ) {
-        OutlinedTextField(
+        MedchckOutlinedField(
             value = selected,
             onValueChange = {},
             readOnly = true,
-            label = { Text("Frequency") },
+            label = "Frequency",
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -622,11 +621,11 @@ private fun RouteDropdown(selected: String, onSelect: (String) -> Unit) {
         onExpandedChange = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth()
     ) {
-        OutlinedTextField(
+        MedchckOutlinedField(
             value = selected,
             onValueChange = {},
             readOnly = true,
-            label = { Text("Route") },
+            label = "Route",
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)

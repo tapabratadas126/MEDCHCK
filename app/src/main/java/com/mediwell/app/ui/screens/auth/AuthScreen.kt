@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mediwell.app.ui.components.MedchckOutlinedField
 import com.mediwell.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,18 +52,18 @@ fun AuthScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // ── Logo + wordmark ──────────────────────────────────────────────
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(68.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(ForestGreen),
                 contentAlignment = Alignment.Center
             ) {
-                Text("M+", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Default.MedicalServices, contentDescription = "MEDCHCK", tint = White, modifier = Modifier.size(34.dp))
             }
 
             Spacer(Modifier.height(16.dp))
@@ -80,11 +82,11 @@ fun AuthScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(32.dp))
 
             // ── Tab row ──────────────────────────────────────────────────────
             Surface(
-                shape    = RoundedCornerShape(12.dp),
+                shape    = RoundedCornerShape(14.dp),
                 color    = SageGreen,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -94,8 +96,9 @@ fun AuthScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp)),
-                            color    = if (selected) White else androidx.compose.ui.graphics.Color.Transparent,
+                                .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(11.dp)),
+                            color    = if (selected) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent,
                             onClick  = { viewModel.setAuthMode(signUp) }
                         ) {
                             Text(
@@ -115,9 +118,9 @@ fun AuthScreen(
 
             // ── Input card ───────────────────────────────────────────────────
             Surface(
-                shape          = RoundedCornerShape(16.dp),
-                color          = White,
-                tonalElevation = 0.dp,
+                shape          = RoundedCornerShape(20.dp),
+                color          = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
                 modifier       = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(20.dp)) {
@@ -135,33 +138,28 @@ fun AuthScreen(
                     }
 
                     // Email field
-                    OutlinedTextField(
-                        value         = email,
+                    MedchckOutlinedField(
+                        value = email,
                         onValueChange = viewModel::updateEmail,
-                        label         = { Text("Email Address") },
-                        leadingIcon   = { Icon(Icons.Default.Email, null, tint = TextTertiary) },
-                        modifier      = Modifier.fillMaxWidth(),
+                        label = "Email Address",
+                        leadingIcon = { Icon(Icons.Default.Email, null, tint = TextTertiary) },
+                        modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
                             imeAction    = ImeAction.Next
                         ),
-                        singleLine = true,
-                        shape      = RoundedCornerShape(10.dp),
-                        colors     = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ForestGreen,
-                            focusedLabelColor  = ForestGreen
-                        )
+                        singleLine = true
                     )
 
                     Spacer(Modifier.height(12.dp))
 
                     // Password field
-                    OutlinedTextField(
-                        value         = password,
+                    MedchckOutlinedField(
+                        value = password,
                         onValueChange = viewModel::updatePassword,
-                        label         = { Text("Password") },
-                        leadingIcon   = { Icon(Icons.Default.Lock, null, tint = TextTertiary) },
-                        trailingIcon  = {
+                        label = "Password",
+                        leadingIcon = { Icon(Icons.Default.Lock, null, tint = TextTertiary) },
+                        trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     imageVector = if (passwordVisible) Icons.Default.VisibilityOff
@@ -171,20 +169,15 @@ fun AuthScreen(
                                 )
                             }
                         },
-                        modifier            = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         visualTransformation = if (passwordVisible) VisualTransformation.None
                                                else PasswordVisualTransformation(),
-                        keyboardOptions     = KeyboardOptions(
+                        keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction    = ImeAction.Done
                         ),
-                        keyboardActions     = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                        singleLine          = true,
-                        shape               = RoundedCornerShape(10.dp),
-                        colors              = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ForestGreen,
-                            focusedLabelColor  = ForestGreen
-                        )
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                        singleLine = true
                     )
 
                     if (isSignUp) {
@@ -207,7 +200,7 @@ fun AuthScreen(
                         },
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         enabled  = uiState !is AuthUiState.Loading,
-                        shape    = RoundedCornerShape(12.dp),
+                        shape    = RoundedCornerShape(16.dp),
                         colors   = ButtonDefaults.buttonColors(containerColor = ForestGreen)
                     ) {
                         if (uiState is AuthUiState.Loading) {
@@ -232,12 +225,12 @@ fun AuthScreen(
 
             // ── RLS security note ────────────────────────────────────────────
             Surface(
-                shape    = RoundedCornerShape(10.dp),
+                shape    = RoundedCornerShape(16.dp),
                 color    = SageGreen,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-                    Text("🔒", fontSize = 14.sp)
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(

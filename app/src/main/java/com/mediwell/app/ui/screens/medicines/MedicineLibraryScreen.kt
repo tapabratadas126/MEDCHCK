@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediwell.app.data.model.MedicationItem
+import com.mediwell.app.ui.components.MedchckOutlinedField
 import com.mediwell.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,24 +45,18 @@ fun MedicineLibraryScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp)
         ) {
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value         = query,
-                onValueChange = { query = it },
-                placeholder   = { Text("Search medicines…") },
-                leadingIcon   = { Icon(Icons.Default.Search, null, tint = TextTertiary) },
-                modifier      = Modifier.fillMaxWidth(),
-                singleLine    = true,
-                shape         = RoundedCornerShape(12.dp),
-                colors        = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ForestGreen,
-                    focusedLabelColor  = ForestGreen
-                )
-            )
             Spacer(Modifier.height(12.dp))
+            MedchckOutlinedField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "Search medicines…",
+                leadingIcon = { Icon(Icons.Default.Search, null, tint = TextTertiary) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
 
             if (filtered.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             Icons.Default.Medication,
@@ -87,7 +82,10 @@ fun MedicineLibraryScreen(
                     }
                 }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     items(filtered) { med ->
                         MedicineCard(med)
                     }
@@ -101,46 +99,28 @@ fun MedicineLibraryScreen(
 @Composable
 private fun MedicineCard(med: MedicationItem) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = White,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = SageGreen
-            ) {
-                Icon(
-                    Icons.Default.Medication,
-                    null,
-                    tint     = ForestGreen,
-                    modifier = Modifier.padding(10.dp).size(20.dp)
-                )
-            }
-            Spacer(Modifier.width(12.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(
                     med.rawName,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize   = 14.sp,
-                    color      = TextPrimary
+                    fontSize = 16.sp,
+                    color = ForestGreenDark
                 )
-                Text(
-                    buildString {
-                        if (med.dose.isNotBlank()) append(med.dose)
-                        if (med.frequency.isNotBlank()) append(" · ${med.frequency}")
-                        if (med.route.isNotBlank()) append(" · ${med.route}")
-                    }.ifBlank { "No details provided" },
-                    fontSize = 12.sp,
-                    color    = TextTertiary
-                )
+                val medicationDetails = listOf(med.dose, med.frequency, med.route).filter { it.isNotBlank() }
+                if (medicationDetails.isEmpty()) {
+                    Text("No details provided", fontSize = 13.sp, color = TextTertiary)
+                } else {
+                    medicationDetails.forEach { detail -> Text(detail, fontSize = 13.sp, color = TextSecondary) }
+                }
                 if (!med.matchedRxcui.isNullOrBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = VerifiedGreenBg
                     ) {
                         Text(

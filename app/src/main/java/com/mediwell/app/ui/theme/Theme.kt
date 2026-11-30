@@ -18,13 +18,14 @@ private val MedchckColorScheme = lightColorScheme(
     secondaryContainer = SageGreen,
     onSecondaryContainer = ForestGreen,
     background         = Ivory,
-    surface            = Color(0xFFF9FBF8),
-    surfaceVariant     = Color(0xFFE7EEE8),
+    surface            = White,
+    surfaceVariant     = Color(0xFFEEF0EA),
     surfaceTint        = ForestGreen,
     onBackground       = TextPrimary,
     onSurface          = TextPrimary,
     onSurfaceVariant   = TextSecondary,
     outline            = BorderGray,
+    outlineVariant     = Color(0xFFECEDE8),
     error              = CriticalRed
 )
 
@@ -34,9 +35,9 @@ fun MediwellTheme(content: @Composable () -> Unit) {
         colorScheme = MedchckColorScheme,
         typography  = Typography,
         shapes = Shapes(
-            small = RoundedCornerShape(16.dp),
-            medium = RoundedCornerShape(24.dp),
-            large = RoundedCornerShape(28.dp)
+            small = RoundedCornerShape(8.dp),
+            medium = RoundedCornerShape(16.dp),
+            large = RoundedCornerShape(24.dp)
         ),
         content     = content
     )

@@ -44,9 +44,9 @@ fun AlternativesScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Surface(shape = RoundedCornerShape(14.dp), color = WarningOrangeBg, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(16.dp), color = WarningOrangeBg, modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "⚕ Always consult a qualified pharmacist or doctor before switching to a different brand or generic.",
+                        "Always consult a qualified pharmacist or doctor before switching to a different brand or generic.",
                         modifier = Modifier.padding(14.dp),
                         fontSize = 12.sp,
                         color = WarningOrange,
@@ -55,7 +55,7 @@ fun AlternativesScreen(
                 }
             }
             item {
-                Surface(shape = RoundedCornerShape(16.dp), color = White, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally

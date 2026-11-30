@@ -69,7 +69,7 @@ fun ReportsListScreen(
         }
     ) { innerPadding ->
         if (detailUnavailable) {
-            Surface(Modifier.fillMaxSize().padding(innerPadding).padding(20.dp), color = SageGreen, shape = RoundedCornerShape(24.dp)) {
+            Surface(Modifier.fillMaxSize().padding(innerPadding).padding(20.dp), color = SageGreen, shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("This report is incomplete", style = MaterialTheme.typography.titleLarge, color = ForestGreen)
                     Text("This section isn't available for this older report.", style = MaterialTheme.typography.bodyLarge, color = TextSecondary)
@@ -94,19 +94,29 @@ fun ReportsListScreen(
                 Text("Completed safety checks will be listed here.", fontSize = 13.sp, color = TextTertiary, textAlign = TextAlign.Center)
             } else {
                 Text("Saved safety checks", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = TextPrimary, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                     items(reports, key = { it.id }) { report ->
                         val summary = runCatching { report.patientViewJson?.jsonObject }.getOrNull()
                         val medicationCount = runCatching { summary?.get("totalMedicationsChecked")?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0
                         val findingCount = runCatching { summary?.get("totalFindings")?.jsonPrimitive?.intOrNull }.getOrNull() ?: 0
-                        Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).clickable { val decoded = runCatching { reportRepository.decodePatientReport(report) }.getOrNull(); selectedReport = decoded; detailUnavailable = decoded == null }) {
-                                Text("Medication safety report", fontWeight = FontWeight.SemiBold, color = ForestGreen)
-                                Spacer(Modifier.height(4.dp))
-                                Text(report.generatedAt ?: "Saved report", fontSize = 12.sp, color = TextTertiary)
-                                Spacer(Modifier.height(6.dp))
-                                Text("$medicationCount medicine(s) checked • $findingCount safety notice(s)", fontSize = 13.sp, color = TextSecondary)
-                            }; IconButton(onClick = { deleteTarget = report }) { Icon(Icons.Default.Delete, "Delete report", tint = CriticalRed) } }
+                        Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(
+                                    Modifier.weight(1f).clickable {
+                                        val decoded = runCatching { reportRepository.decodePatientReport(report) }.getOrNull()
+                                        selectedReport = decoded
+                                        detailUnavailable = decoded == null
+                                    }.padding(vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("Medication safety report", fontWeight = FontWeight.SemiBold, color = ForestGreenDark, style = MaterialTheme.typography.titleMedium)
+                                    Text(report.generatedAt ?: "Saved report", fontSize = 12.sp, color = TextTertiary)
+                                    Text("$medicationCount medicine(s) checked • $findingCount safety notice(s)", fontSize = 13.sp, color = TextSecondary)
+                                }
+                                IconButton(onClick = { deleteTarget = report }, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Default.DeleteOutline, "Delete report", tint = CriticalRed)
+                                }
+                            }
                         }
                     }
                 }
@@ -115,7 +125,8 @@ fun ReportsListScreen(
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = onViewReport,
-                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
             ) {
                 Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
@@ -125,6 +136,6 @@ fun ReportsListScreen(
         }
     }
     deleteTarget?.let { target ->
-        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete saved report?") }, text = { Text("This report will be permanently deleted.") }, confirmButton = { TextButton(onClick = { scope.launch { when (reportRepository.deleteSavedReport(userId, target.id)) { is AppResult.Success -> { reports = reports.filterNot { it.id == target.id }; deleteTarget = null }; is AppResult.Error -> { error = "Could not delete report"; deleteTarget = null }; else -> Unit } } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { deleteTarget = null }, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(20.dp), title = { Text("Delete saved report?") }, text = { Text("This report will be permanently deleted.") }, confirmButton = { TextButton(onClick = { scope.launch { when (reportRepository.deleteSavedReport(userId, target.id)) { is AppResult.Success -> { reports = reports.filterNot { it.id == target.id }; deleteTarget = null }; is AppResult.Error -> { error = "Could not delete report"; deleteTarget = null }; else -> Unit } } }) { Text("Delete", color = CriticalRed) } }, dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
 }

@@ -3,10 +3,10 @@ package com.mediwell.app.ui.navigation
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -88,8 +89,8 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
         NavHost(
             navController    = navController,
             startDestination = Screen.Auth.route,
-            // The floating pill is 62dp tall, sits 22dp from the bottom, and needs an extra 16dp touch/visual gap.
-            modifier         = Modifier.fillMaxSize().padding(bottom = if (showBottomBar) 100.dp else 0.dp)
+            // Keep the final scroll target clear of the navigation surface and Android system inset.
+            modifier         = Modifier.fillMaxSize().padding(bottom = if (showBottomBar) 128.dp else 0.dp)
         ) {
             // ── Auth (pre-login, no bottom bar) ──────────────────────────────
             composable(Screen.Auth.route) {
@@ -204,7 +205,7 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
         }
         if (showBottomBar) {
             val selectedIndex = bottomNavItems.indexOfFirst { item -> currentDestination?.hierarchy?.any { it.route == item.screen.route } == true }.coerceAtLeast(0)
-            Box(Modifier.align(Alignment.BottomCenter)) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
                 FloatingBottomNav(selectedIndex) { item -> navController.navigate(item.route) { popUpTo(navController.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
             }
         }
@@ -213,15 +214,44 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
 
 @Composable
 private fun FloatingBottomNav(selectedIndex: Int, onSelect: (Screen) -> Unit) {
-    val animatedIndex by animateFloatAsState(selectedIndex.toFloat(), spring(stiffness = 500f), label = "tab-indicator")
-    BoxWithConstraints(Modifier.padding(bottom = 22.dp, start = 28.dp, end = 28.dp).fillMaxWidth().height(62.dp).shadow(12.dp, CircleShape).background(Color.White.copy(alpha = .88f), CircleShape)) {
-        val cellWidth = maxWidth / bottomNavItems.size
-        Box(Modifier.offset(x = cellWidth * animatedIndex).width(cellWidth).fillMaxHeight().padding(vertical = 6.dp, horizontal = 10.dp).background(SageGreen, CircleShape))
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().height(76.dp).shadow(7.dp, RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        color = White.copy(alpha = .97f),
+        tonalElevation = 2.dp
+    ) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             bottomNavItems.forEachIndexed { index, item ->
                 val selected = selectedIndex == index
-                Box(Modifier.weight(1f).fillMaxHeight().clickable { onSelect(item.screen) }, contentAlignment = Alignment.Center) {
-                    Icon(item.icon, item.label, tint = if (selected) ForestGreen else TextTertiary)
+                val indicatorColor by animateColorAsState(
+                    targetValue = if (selected) SageGreen else Color.Transparent,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "nav-indicator-$index"
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) ForestGreen else TextTertiary,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "nav-content-$index"
+                )
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight().selectable(selected = selected, onClick = { onSelect(item.screen) }, role = Role.Tab),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        modifier = Modifier.size(width = 38.dp, height = 30.dp).background(indicatorColor, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(item.icon, contentDescription = item.label, tint = contentColor, modifier = Modifier.size(21.dp))
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = item.label,
+                        color = contentColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium
+                    )
                 }
             }
         }

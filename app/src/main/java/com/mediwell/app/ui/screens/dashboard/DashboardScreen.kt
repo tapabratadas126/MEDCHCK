@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mediwell.app.ui.components.SectionHeading
 import com.mediwell.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,34 +67,18 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // ── Welcome section ───────────────────────────────────────────────
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = ForestGreen,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(
-                        "Welcome back",
-                        color = White.copy(alpha = 0.75f),
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        state.displayName.ifBlank { "Patient" },
-                        color = White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Your medication safety dashboard",
-                        color = White.copy(alpha = 0.65f),
-                        fontSize = 12.sp
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Welcome back", style = MaterialTheme.typography.bodyLarge, color = TextSecondary)
+                Text(
+                    state.displayName.ifBlank { "Patient" },
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = ForestGreenDark
+                )
+                Text("Your medication safety overview", style = MaterialTheme.typography.bodyMedium, color = TextTertiary)
             }
 
             // ── Stats row ─────────────────────────────────────────────────────
@@ -104,7 +89,7 @@ fun DashboardScreen(
                     label    = "Active Medicines",
                     icon     = Icons.Default.Medication,
                     iconTint = ForestGreen,
-                    bgColor  = SageGreen
+                    bgColor  = MaterialTheme.colorScheme.surface
                 )
                 StatCard(
                     modifier = Modifier.weight(1f),
@@ -112,14 +97,14 @@ fun DashboardScreen(
                     label    = "Needs Attention",
                     icon     = Icons.Default.Warning,
                     iconTint = ReviewAmber,
-                    bgColor  = ReviewAmberBg
+                    bgColor  = MaterialTheme.colorScheme.surface
                 )
             }
 
             // ── Profile completion ────────────────────────────────────────────
             if (!state.profileComplete) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = WarningOrangeBg,
                     modifier = Modifier.fillMaxWidth().clickable { onViewProfile() }
                 ) {
@@ -153,57 +138,40 @@ fun DashboardScreen(
             }
 
             // ── Quick actions ─────────────────────────────────────────────────
-            Text(
-                "Quick Actions",
-                fontWeight = FontWeight.SemiBold,
-                fontSize   = 15.sp,
-                color      = TextPrimary
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuickActionCard(
-                    modifier  = Modifier.weight(1f),
-                    icon      = Icons.Default.DocumentScanner,
-                    label     = "Upload Prescription",
-                    onClick   = onUploadRx
-                )
-                QuickActionCard(
-                    modifier  = Modifier.weight(1f),
-                    icon      = Icons.Default.Person,
-                    label     = "Health Profile",
-                    onClick   = onViewProfile
-                )
+            SectionHeading("Quick actions", supportingText = "Choose where you’d like to continue.")
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(horizontal = 6.dp)) {
+                    QuickActionRow(Icons.Default.DocumentScanner, "Upload a prescription", onUploadRx)
+                    HorizontalDivider(color = BorderGray, thickness = .5.dp)
+                    QuickActionRow(Icons.Default.Person, "Health profile", onViewProfile)
+                    HorizontalDivider(color = BorderGray, thickness = .5.dp)
+                    QuickActionRow(Icons.Default.Assessment, "View reports", onViewReport)
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuickActionCard(
-                    modifier  = Modifier.weight(1f),
-                    icon      = Icons.Default.Assessment,
-                    label     = "View Reports",
-                    onClick   = onViewReport
-                )
-                QuickActionCard(
-                    modifier  = Modifier.weight(1f),
-                    icon      = Icons.Default.Medication,
-                    label     = "My Medicines",
-                    onClick   = { /* navigated via bottom nav */ }
-                )
-            }
-
             // ── Disclaimer ────────────────────────────────────────────────────
             Surface(
-                shape  = RoundedCornerShape(10.dp),
+                shape  = RoundedCornerShape(16.dp),
                 color  = SageGreen,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    "⚕ Always consult a qualified pharmacist or doctor before changing or stopping any medication.",
-                    modifier = Modifier.padding(14.dp),
-                    fontSize = 11.sp,
-                    color    = ForestGreen,
-                    lineHeight = 16.sp
-                )
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Default.LocalPharmacy, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "Always consult a qualified pharmacist or doctor before changing or stopping any medication.",
+                        fontSize = 12.sp,
+                        color = ForestGreen,
+                        lineHeight = 17.sp
+                    )
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
@@ -217,42 +185,31 @@ private fun StatCard(
     iconTint: androidx.compose.ui.graphics.Color,
     bgColor: androidx.compose.ui.graphics.Color
 ) {
-    Surface(shape = RoundedCornerShape(14.dp), color = bgColor, modifier = modifier) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, null, tint = iconTint, modifier = Modifier.size(22.dp))
-            Text(value, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = TextPrimary)
-            Text(label, fontSize = 11.sp, color = TextSecondary)
+    Surface(shape = RoundedCornerShape(16.dp), color = bgColor, tonalElevation = 1.dp, modifier = modifier) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, null, tint = iconTint, modifier = Modifier.size(20.dp))
+            Text(value, fontWeight = FontWeight.SemiBold, fontSize = 25.sp, color = ForestGreenDark)
+            Text(label, fontSize = 12.sp, color = TextSecondary)
         }
     }
 }
 
 @Composable
-private fun QuickActionCard(
-    modifier: Modifier,
+private fun QuickActionRow(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape    = RoundedCornerShape(14.dp),
-        color    = White,
-        modifier = modifier.clickable(onClick = onClick)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SageGreen),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, tint = ForestGreen, modifier = Modifier.size(22.dp))
-            }
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-        }
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(SageGreen),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, null, tint = ForestGreen, modifier = Modifier.size(20.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Text(label, modifier = Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+        Icon(Icons.Default.ChevronRight, null, tint = TextTertiary, modifier = Modifier.size(20.dp))
     }
 }

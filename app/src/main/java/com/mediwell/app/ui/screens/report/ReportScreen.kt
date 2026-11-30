@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.mediwell.app.data.model.*
 import com.mediwell.app.ui.components.AppTopBar
 import com.mediwell.app.ui.components.ReferralBanner
+import com.mediwell.app.ui.components.SectionHeading
 import com.mediwell.app.ui.components.SeverityBadge
 import com.mediwell.app.ui.theme.*
 
@@ -54,7 +56,7 @@ fun ReportScreen(
         ) {
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = White,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = ForestGreen
             ) {
                 Tab(
@@ -146,8 +148,8 @@ fun PatientViewContent(report: PatientViewReport, modifier: Modifier = Modifier)
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Spacer(modifier = Modifier.height(8.dp))
@@ -171,15 +173,21 @@ fun PatientViewContent(report: PatientViewReport, modifier: Modifier = Modifier)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = if (hasFindings) "${report.totalFindings} Safety Notice(s) Found"
-                                   else "No Known Issues Found",
+                            text = report.title,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = if (hasFindings) "${report.totalFindings} safety notice(s) found"
+                            else "No known issues found",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
+                            fontSize = 18.sp,
                             color = if (hasFindings) ReviewAmber else VerifiedGreen
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Checked ${report.totalMedicationsChecked} medicine(s) against available references.",
+                            text = "Checked ${report.totalMedicationsChecked} medicine(s) against available references.\nGenerated ${report.generatedAt}",
                             fontSize = 13.sp,
                             color = TextSecondary
                         )
@@ -225,11 +233,14 @@ fun PatientViewContent(report: PatientViewReport, modifier: Modifier = Modifier)
         }
 
         // Crisp, Structured Findings List
+        item {
+            SectionHeading("Safety findings (${report.findings.size})")
+        }
         if (report.findings.isEmpty()) {
             item {
                 Surface(
-                    color = White,
-                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -321,9 +332,18 @@ private fun PatientFindingItemCard(finding: PatientFindingCard) {
     }
 
     Surface(
-        color = when { finding.severityBadge.contains("High", true) -> CriticalRedBg; finding.severityBadge.contains("Warning", true) -> ReviewAmberBg; else -> MaterialTheme.colorScheme.surface },
-        shape = RoundedCornerShape(18.dp),
+        color = when {
+            finding.severityBadge.contains("High", true) -> CriticalRedBg.copy(alpha = .72f)
+            finding.severityBadge.contains("Warning", true) -> ReviewAmberBg.copy(alpha = .76f)
+            else -> MaterialTheme.colorScheme.surface
+        },
+        shape = RoundedCornerShape(16.dp),
         tonalElevation = 1.dp,
+        border = when {
+            finding.severityBadge.contains("High", true) -> androidx.compose.foundation.BorderStroke(1.dp, CriticalRed.copy(alpha = .38f))
+            finding.severityBadge.contains("Warning", true) -> androidx.compose.foundation.BorderStroke(1.dp, ReviewAmber.copy(alpha = .3f))
+            else -> null
+        },
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -355,12 +375,12 @@ private fun PatientFindingItemCard(finding: PatientFindingCard) {
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            Text(finding.title, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+
             // Crisp structured bullet points
-            FindingBulletRow(
-                label = "Issue",
-                value = finding.issue.ifBlank { finding.title },
-                boldValue = true
-            )
+            if (finding.issue.isNotBlank() && !finding.issue.equals(finding.title, ignoreCase = true)) {
+                FindingBulletRow(label = "Issue", value = finding.issue, boldValue = true)
+            }
             FindingBulletRow(
                 label = "Medicines involved",
                 value = finding.involvedMedications.joinToString(", ").ifBlank { "Not specified" }
@@ -374,8 +394,8 @@ private fun PatientFindingItemCard(finding: PatientFindingCard) {
                 value = finding.whatToDo
             )
             FindingBulletRow(
-                label = "Status & source",
-                    value = "${finding.confidenceBadge}\nSource: ${finding.sourceLabel}"
+                label = "Source",
+                value = finding.sourceLabel
             )
 
             // Expandable additional details
@@ -385,7 +405,7 @@ private fun PatientFindingItemCard(finding: PatientFindingCard) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { expanded = !expanded }
-                        .padding(vertical = 4.dp),
+                        .heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -404,7 +424,7 @@ private fun PatientFindingItemCard(finding: PatientFindingCard) {
                 }
                 AnimatedVisibility(visible = expanded) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = Ivory,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -464,12 +484,12 @@ private fun MedicationLabelCard(info: MedicationLabelInfo) {
     var showWarnings by remember { mutableStateOf(false) }
     var showAgeRestrictions by remember { mutableStateOf(false) }
 
-    // Distinct background card surface (soft cream/light sage surface with subtle border)
+    // Reference content is kept visually secondary to safety findings and readable in sequence.
     Surface(
-        color = Color(0xFFFCFDFB), // Soft ivory/cream-tinted surface distinct from base Ivory (#F7F6F1)
-        shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderGray),
-        shadowElevation = 1.dp,
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, BorderGray),
+        tonalElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
@@ -507,19 +527,9 @@ private fun MedicationLabelCard(info: MedicationLabelInfo) {
                 }
             }
 
-            Column(Modifier.fillMaxWidth().background(White, RoundedCornerShape(10.dp)).padding(12.dp)) {
-                Text("Composition", fontWeight = FontWeight.Bold, color = ForestGreen)
-                val parts = info.parsedIngredients
-                if (parts.isNotEmpty()) parts.forEach { (name, strength) -> Text(listOfNotNull(name, strength).joinToString(" — "), color = TextPrimary) }
-                else Text(info.composition, color = TextSecondary)
-            }
+            CompositionSection(info)
             var showAllComposition by remember(info.medicineName) { mutableStateOf(false) }
-            Column(Modifier.fillMaxWidth().background(White, RoundedCornerShape(10.dp)).padding(12.dp)) {
-                Text("Same Composition", fontWeight = FontWeight.Bold, color = ForestGreen)
-                val visible = if (showAllComposition) info.sameComposition else info.sameComposition.take(3)
-                if (visible.isEmpty()) Text("No other exact composition matches found") else visible.forEach { (brand, maker) -> Text(listOfNotNull(brand, maker).joinToString(" · ")) }
-                if (info.sameComposition.size > 3) TextButton(onClick = { showAllComposition = !showAllComposition }) { Text(if (showAllComposition) "Show less" else "View all (${info.sameComposition.size})") }
-            }
+            SameCompositionSection(info, showAllComposition) { showAllComposition = !showAllComposition }
 
             // Sub-section 1: General uses (with truncation + Read more)
             ReferenceSectionBlockWithTruncate(
@@ -584,10 +594,104 @@ private fun MedicationLabelCard(info: MedicationLabelInfo) {
             // Muted source and update information at bottom
             Text(
                 text = "Source: ${info.source}\nLast updated: ${info.lastUpdated}",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextTertiary,
                 lineHeight = 15.sp
             )
+        }
+    }
+}
+
+@Composable
+private fun CompositionSection(info: MedicationLabelInfo) {
+    val ingredientLines = remember(info.medicineName, info.composition, info.parsedIngredients) {
+        compositionDisplayLines(info)
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().background(SageGreen.copy(alpha = .52f), RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("Composition", style = MaterialTheme.typography.titleMedium, color = ForestGreenDark)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, BorderGray),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                ingredientLines.forEachIndexed { index, line ->
+                    if (index > 0) HorizontalDivider(color = BorderGray.copy(alpha = .7f), thickness = .5.dp)
+                    Text(line, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                }
+            }
+        }
+    }
+}
+
+private fun compositionDisplayLines(info: MedicationLabelInfo): List<String> {
+    val structured = info.parsedIngredients.mapNotNull { (name, strength) ->
+        name.trim().takeIf { it.isNotEmpty() }?.let { ingredient ->
+            listOf(ingredient, strength?.trim()?.takeIf { it.isNotEmpty() }).filterNotNull().joinToString(" — ")
+        }
+    }
+    if (structured.isNotEmpty()) return structured
+
+    val raw = info.composition.trim()
+    val blocks = Regex("""\{([^{}]*)\}""").findAll(raw).map { it.groupValues[1] }
+    val namePattern = Regex("""['"]name['"]\s*:\s*(['"])(.*?)\1""")
+    val strengthPattern = Regex("""['"]strength['"]\s*:\s*(['"])(.*?)\1""")
+    val descriptionPattern = Regex("""['"]full_description['"]\s*:\s*(['"])(.*?)\1""")
+    val extracted = blocks.mapNotNull { block ->
+        val name = namePattern.find(block)?.groupValues?.getOrNull(2)?.trim().orEmpty()
+        val strength = strengthPattern.find(block)?.groupValues?.getOrNull(2)?.trim().orEmpty()
+        val description = descriptionPattern.find(block)?.groupValues?.getOrNull(2)?.trim().orEmpty()
+        when {
+            name.isNotEmpty() && strength.isNotEmpty() -> "$name — $strength"
+            name.isNotEmpty() -> name
+            description.isNotEmpty() -> description
+            else -> null
+        }
+    }.toList()
+    if (extracted.isNotEmpty()) return extracted
+    if (raw.isBlank()) return listOf("Composition details are not available.")
+    if (raw.trimStart().startsWith("[") || raw.contains("{'")) {
+        return listOf("Composition details are not available in a readable format.")
+    }
+    return listOf(raw)
+}
+
+@Composable
+private fun SameCompositionSection(info: MedicationLabelInfo, expanded: Boolean, onToggle: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("Same Composition", style = MaterialTheme.typography.titleMedium, color = ForestGreenDark)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, BorderGray),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (info.sameComposition.isEmpty()) {
+                Text("No other exact composition matches found", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            } else {
+                val matches = if (expanded) info.sameComposition else info.sameComposition.take(3)
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    matches.forEachIndexed { index, (brand, manufacturer) ->
+                        if (index > 0) HorizontalDivider(color = BorderGray.copy(alpha = .7f), thickness = .5.dp)
+                        Column(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(brand, style = MaterialTheme.typography.bodyLarge, color = TextPrimary, fontWeight = FontWeight.Medium)
+                            if (!manufacturer.isNullOrBlank()) Text(manufacturer, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        }
+                    }
+                }
+            }
+        }
+        if (info.sameComposition.size > 3) {
+            TextButton(onClick = onToggle, modifier = Modifier.heightIn(min = 44.dp)) {
+                Text(if (expanded) "Show fewer matches" else "View all (${info.sameComposition.size})", color = ForestGreen)
+            }
         }
     }
 }
@@ -655,15 +759,9 @@ private fun TruncatedText(
             }
         )
         if (hasOverflow || isExpanded) {
-            Text(
-                text = if (isExpanded) "Show less" else "Read more",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = ForestGreen,
-                modifier = Modifier
-                    .clickable { isExpanded = !isExpanded }
-                    .padding(top = 2.dp)
-            )
+            TextButton(onClick = { isExpanded = !isExpanded }, modifier = Modifier.heightIn(min = 44.dp)) {
+                Text(if (isExpanded) "Show less" else "Read more", fontWeight = FontWeight.SemiBold, color = ForestGreen)
+            }
         }
     }
 }
@@ -690,7 +788,8 @@ private fun ExpandableReferenceSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle),
+                    .clickable(onClick = onToggle)
+                    .heightIn(min = 48.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -737,8 +836,8 @@ private fun ClinicianViewContent(report: ClinicianViewReport) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Spacer(modifier = Modifier.height(8.dp))
@@ -750,16 +849,19 @@ private fun ClinicianViewContent(report: ClinicianViewReport) {
             )
             Text(
                 text = "Generated at: ${report.generatedAt}",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = TextTertiary
             )
+            Text("${report.medications.size} medicines checked", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Text("${report.findings.size} findings", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         }
 
         // Recorded Allergies in Clinician View
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = White),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -791,7 +893,8 @@ private fun ClinicianViewContent(report: ClinicianViewReport) {
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = White),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -801,29 +904,25 @@ private fun ClinicianViewContent(report: ClinicianViewReport) {
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     report.medications.forEach { med ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = med.name,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp
+                                    fontSize = 15.sp,
+                                    color = ForestGreenDark
                                 )
                                 Text(
-                                    text = "Active: ${med.activeIngredients ?: "Not mapped"} • RxCUI: ${med.rxcui ?: "Unmatched"}",
-                                    fontSize = 12.sp,
+                                    text = "Active ingredients: ${med.activeIngredients ?: "Not mapped"}",
+                                    fontSize = 13.sp,
                                     color = TextSecondary
                                 )
-                            }
-                            Text(
-                                text = "${med.dose ?: ""} ${med.frequency ?: ""}",
-                                fontSize = 12.sp,
-                                color = TextTertiary
-                            )
+                                Text("RxCUI: ${med.rxcui ?: "Unmatched"}", fontSize = 12.sp, color = TextTertiary)
+                                Text("Dose: ${med.dose ?: "Not recorded"}", fontSize = 12.sp, color = TextSecondary)
+                                Text("Frequency: ${med.frequency ?: "Not recorded"}", fontSize = 12.sp, color = TextSecondary)
+                                Text("Route: ${med.route ?: "Not recorded"}", fontSize = 12.sp, color = TextSecondary)
                         }
                         HorizontalDivider(color = BorderGray, thickness = 0.5.dp)
                     }
@@ -835,7 +934,7 @@ private fun ClinicianViewContent(report: ClinicianViewReport) {
         item {
             Text(
                 text = "Pharmacological & Allergy Findings (${report.findings.size})",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -844,7 +943,25 @@ private fun ClinicianViewContent(report: ClinicianViewReport) {
             ClinicianFindingCard(finding)
         }
 
+        if (report.medicationDetails.isNotEmpty()) {
+            item { SectionHeading("Medicine reference guides") }
+            itemsIndexed(
+                items = report.medicationDetails,
+                key = { index, detail -> "clinician-medicine-$index-${detail.medicineName}" }
+            ) { _, detail -> MedicationLabelCard(detail) }
+        }
+
         item {
+            if (report.disclaimer.isNotBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(report.disclaimer, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             ReferralBanner()
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -854,8 +971,13 @@ private fun ClinicianViewContent(report: ClinicianViewReport) {
 @Composable
 private fun ClinicianFindingCard(finding: ClinicianFindingItem) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = White),
-        shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = when (finding.severity.lowercase()) {
+            "critical", "high", "high risk" -> CriticalRedBg.copy(alpha = .72f)
+            "warning", "moderate" -> ReviewAmberBg.copy(alpha = .76f)
+            else -> MaterialTheme.colorScheme.surface
+        }),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -873,6 +995,8 @@ private fun ClinicianFindingCard(finding: ClinicianFindingItem) {
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            Text("Finding type: ${finding.type}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+
             Text(
                 text = "Mechanism / Clinical Detail:",
                 style = MaterialTheme.typography.labelSmall,
@@ -887,21 +1011,17 @@ private fun ClinicianFindingCard(finding: ClinicianFindingItem) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "Source: ${finding.sourceCitation}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = TextTertiary,
-                    modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = "Confidence: ${finding.confidence}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (finding.confidence == "verified") VerifiedGreen else CriticalRed
+                    color = if (finding.confidence.contains("verified", ignoreCase = true)) VerifiedGreen else ReviewAmber
                 )
             }
         }
