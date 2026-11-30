@@ -75,6 +75,9 @@ import com.mediwell.app.ui.components.MedchckOutlinedField
 import com.mediwell.app.ui.theme.TealContainer
 import com.mediwell.app.ui.theme.TealOnContainer
 import com.mediwell.app.ui.theme.TealPrimary
+import com.mediwell.app.ui.theme.ForestGreenDark
+import com.mediwell.app.ui.theme.SageGreen
+import com.mediwell.app.ui.theme.TextTertiary
 import com.mediwell.app.ui.theme.VerifiedGreen
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
