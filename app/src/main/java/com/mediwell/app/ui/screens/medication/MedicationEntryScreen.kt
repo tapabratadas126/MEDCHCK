@@ -1,13 +1,14 @@
 package com.mediwell.app.ui.screens.medication
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import com.mediwell.app.data.ocr.ImageUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,8 +81,10 @@ import com.mediwell.app.ui.theme.ForestGreenDark
 import com.mediwell.app.ui.theme.SageGreen
 import com.mediwell.app.ui.theme.TextTertiary
 import com.mediwell.app.ui.theme.VerifiedGreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -97,26 +101,66 @@ fun MedicationEntryScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    var pendingPhotoUriString by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // Camera picture preview launcher
+    // Camera capture launcher backed by a FileProvider URI saved across recreation/process death.
     val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        try {
-            if (bitmap != null) {
-                val base64 = ImageUtils.bitmapToBase64(bitmap)
+        contract = ActivityResultContracts.TakePicture()
+    ) { captured ->
+        val uriString = viewModel.getPendingPhotoUri() ?: pendingPhotoUriString
+        viewModel.clearPendingPhotoUri()
+        pendingPhotoUriString = null
+
+        val photoUri = uriString?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (!captured) {
+            if (photoUri != null) {
+                coroutineScope.launch(Dispatchers.IO) {
+                    runCatching { context.contentResolver.delete(photoUri, null, null) }
+                }
+            }
+            return@rememberLauncherForActivityResult
+        }
+
+        if (photoUri == null) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Unable to locate captured photo. Please try again.")
+            }
+            return@rememberLauncherForActivityResult
+        }
+
+        coroutineScope.launch {
+            try {
+                val base64 = withContext(Dispatchers.IO) {
+                    try {
+                        ImageUtils.uriToBase64(context, photoUri)
+                    } finally {
+                        runCatching { context.contentResolver.delete(photoUri, null, null) }
+                    }
+                }
                 if (!base64.isNullOrBlank()) {
                     viewModel.processOcr(base64)
                 } else {
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Failed to process captured image")
-                    }
+                    snackbarHostState.showSnackbar("Failed to process captured image")
                 }
-            }
-        } catch (e: Throwable) {
-            Log.e("MedicationEntry", "Camera capture error", e)
-            coroutineScope.launch {
+            } catch (e: Throwable) {
+                Log.e("MedicationEntry", "Camera capture error", e)
                 snackbarHostState.showSnackbar("Unable to process camera image: ${e.message ?: "Unknown error"}")
+            }
+        }
+    }
+
+    val launchCameraCapture: () -> Unit = {
+        try {
+            val photoUri = createPrescriptionCaptureUri(context)
+            viewModel.setPendingPhotoUri(photoUri.toString())
+            pendingPhotoUriString = photoUri.toString()
+            cameraLauncher.launch(photoUri)
+        } catch (e: Throwable) {
+            viewModel.clearPendingPhotoUri()
+            pendingPhotoUriString = null
+            Log.e("MedicationEntry", "Error launching camera", e)
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Could not open camera: ${e.message ?: "Unknown error"}")
             }
         }
     }
@@ -125,20 +169,17 @@ fun MedicationEntryScreen(
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
-        try {
-            if (uri != null) {
-                val base64 = ImageUtils.uriToBase64(context, uri)
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            try {
+                val base64 = withContext(Dispatchers.IO) { ImageUtils.uriToBase64(context, uri) }
                 if (!base64.isNullOrBlank()) {
                     viewModel.processOcr(base64)
                 } else {
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Failed to decode prescription image")
-                    }
+                    snackbarHostState.showSnackbar("Failed to decode prescription image")
                 }
-            }
-        } catch (e: Throwable) {
-            Log.e("MedicationEntry", "Gallery photo picker error", e)
-            coroutineScope.launch {
+            } catch (e: Throwable) {
+                Log.e("MedicationEntry", "Gallery photo picker error", e)
                 snackbarHostState.showSnackbar("Unable to read selected photo: ${e.message ?: "Unknown error"}")
             }
         }
@@ -149,14 +190,7 @@ fun MedicationEntryScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            try {
-                cameraLauncher.launch(null)
-            } catch (e: Throwable) {
-                Log.e("MedicationEntry", "Error launching camera", e)
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Could not open camera: ${e.message}")
-                }
-            }
+            launchCameraCapture()
         } else {
             coroutineScope.launch {
                 snackbarHostState.showSnackbar("Camera permission is required to scan prescriptions")
@@ -243,7 +277,7 @@ fun MedicationEntryScreen(
                                 ) == PackageManager.PERMISSION_GRANTED
 
                                 if (hasPermission) {
-                                    cameraLauncher.launch(null)
+                                    launchCameraCapture()
                                 } else {
                                     permissionLauncher.launch(Manifest.permission.CAMERA)
                                 }
@@ -649,4 +683,14 @@ private fun RouteDropdown(selected: String, onSelect: (String) -> Unit) {
             }
         }
     }
+}
+
+private fun createPrescriptionCaptureUri(context: Context): Uri {
+    val capturesDir = File(context.cacheDir, "prescriptions").apply { mkdirs() }
+    val photoFile = File.createTempFile("rx_scan_", ".jpg", capturesDir)
+    return FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        photoFile
+    )
 }

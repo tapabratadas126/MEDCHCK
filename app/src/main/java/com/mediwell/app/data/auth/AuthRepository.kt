@@ -8,6 +8,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.mediwell.app.data.client.SupabaseClientProvider
+import com.mediwell.app.ui.navigation.StartupAuthState
 import com.mediwell.app.util.AppResult
 import com.mediwell.app.util.Config
 import io.github.jan.supabase.auth.auth
@@ -16,6 +17,7 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -47,6 +49,42 @@ class AuthRepository(private val context: Context) {
                 } else null
             }
             else -> null
+        }
+    }
+
+    /**
+     * Observes Supabase session status without treating [SessionStatus.Initializing]
+     * as logged-out, preventing premature redirects during process/Activity restoration.
+     */
+    fun observeAuthState(): Flow<StartupAuthState> = supabaseAuth.sessionStatus.map { status ->
+        when (status) {
+            is SessionStatus.Initializing -> StartupAuthState.Loading
+            is SessionStatus.Authenticated -> {
+                val userId = status.session.user?.id?.takeIf { it.isValidUuid() }
+                if (userId != null) StartupAuthState.Authenticated(userId)
+                else StartupAuthState.Unauthenticated
+            }
+            is SessionStatus.RefreshFailure -> {
+                val fallbackUserId = getCurrentUserId()
+                if (fallbackUserId != null) StartupAuthState.Authenticated(fallbackUserId)
+                else StartupAuthState.Unauthenticated
+            }
+            is SessionStatus.NotAuthenticated -> StartupAuthState.Unauthenticated
+        }
+    }
+
+    /**
+     * Synchronous snapshot for initial Compose state on Activity recreation.
+     */
+    fun currentAuthStateSnapshot(): StartupAuthState {
+        val userId = getCurrentUserId()
+        if (userId != null) return StartupAuthState.Authenticated(userId)
+        val status = (supabaseAuth.sessionStatus as? StateFlow<*>)?.value as? SessionStatus
+        return when (status) {
+            is SessionStatus.NotAuthenticated -> StartupAuthState.Unauthenticated
+            is SessionStatus.Authenticated -> status.session.user?.id?.takeIf { it.isValidUuid() }
+                ?.let { StartupAuthState.Authenticated(it) } ?: StartupAuthState.Unauthenticated
+            else -> StartupAuthState.Loading
         }
     }
 

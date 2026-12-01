@@ -1,6 +1,7 @@
 package com.mediwell.app.ui.screens.medication
 
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mediwell.app.data.model.MedicationInputForm
@@ -26,7 +27,8 @@ sealed class MedicationEntryState {
 
 class MedicationViewModel(
     private val repository: MedicationRepository,
-    private val userId: String
+    private val userId: String,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
     val medications: StateFlow<List<MedicationItem>> = repository.medications
@@ -34,7 +36,7 @@ class MedicationViewModel(
     private val _entryState = MutableStateFlow<MedicationEntryState>(MedicationEntryState.Idle)
     val entryState: StateFlow<MedicationEntryState> = _entryState.asStateFlow()
 
-    private val _form = MutableStateFlow(MedicationInputForm())
+    private val _form = MutableStateFlow(restoreFormFromSavedState())
     val form: StateFlow<MedicationInputForm> = _form.asStateFlow()
     private val _brands = MutableStateFlow<List<BrandIngredientMapEntity>>(emptyList())
     val brands: StateFlow<List<BrandIngredientMapEntity>> = _brands.asStateFlow()
@@ -46,29 +48,72 @@ class MedicationViewModel(
         }
     }
 
+    fun setPendingPhotoUri(uri: String?) {
+        if (uri == null) {
+            savedStateHandle.remove<String>(KEY_PENDING_PHOTO_URI)
+        } else {
+            savedStateHandle[KEY_PENDING_PHOTO_URI] = uri
+        }
+    }
+
+    fun getPendingPhotoUri(): String? = savedStateHandle.get<String>(KEY_PENDING_PHOTO_URI)
+
+    fun clearPendingPhotoUri() {
+        savedStateHandle.remove<String>(KEY_PENDING_PHOTO_URI)
+    }
+
+    private fun updateForm(transform: (MedicationInputForm) -> MedicationInputForm) {
+        val updated = transform(_form.value)
+        _form.value = updated
+        saveFormToSavedState(updated)
+    }
+
+    private fun restoreFormFromSavedState(): MedicationInputForm {
+        val savedCompositions = savedStateHandle.get<ArrayList<String>>(KEY_FORM_COMPOSITIONS)
+        return MedicationInputForm(
+            name = savedStateHandle.get<String>(KEY_FORM_NAME) ?: "",
+            dose = savedStateHandle.get<String>(KEY_FORM_DOSE) ?: "",
+            frequency = savedStateHandle.get<String>(KEY_FORM_FREQUENCY) ?: "Once daily",
+            route = savedStateHandle.get<String>(KEY_FORM_ROUTE) ?: "Oral",
+            source = savedStateHandle.get<String>(KEY_FORM_SOURCE) ?: "manual_entry",
+            compositions = savedCompositions?.toList()?.ifEmpty { listOf("") } ?: listOf(""),
+            matchedBrandId = savedStateHandle.get<String>(KEY_FORM_MATCHED_BRAND_ID)
+        )
+    }
+
+    private fun saveFormToSavedState(form: MedicationInputForm) {
+        savedStateHandle[KEY_FORM_NAME] = form.name
+        savedStateHandle[KEY_FORM_DOSE] = form.dose
+        savedStateHandle[KEY_FORM_FREQUENCY] = form.frequency
+        savedStateHandle[KEY_FORM_ROUTE] = form.route
+        savedStateHandle[KEY_FORM_SOURCE] = form.source
+        savedStateHandle[KEY_FORM_MATCHED_BRAND_ID] = form.matchedBrandId
+        savedStateHandle[KEY_FORM_COMPOSITIONS] = ArrayList(form.compositions)
+    }
+
     fun updateName(name: String) {
-        _form.value = _form.value.copy(name = name, matchedBrandId = null)
+        updateForm { it.copy(name = name, matchedBrandId = null) }
         searchJob?.cancel()
         searchJob = viewModelScope.launch { delay(250); _brands.value = repository.searchMedicineBrands(name) }
     }
-    fun chooseBrand(row: BrandIngredientMapEntity) { _form.value = _form.value.copy(name=row.brandName, matchedBrandId=row.productId, compositions=listOf("")); _brands.value=emptyList() }
-    fun addComposition() { _form.value = _form.value.copy(compositions=_form.value.compositions + "") }
-    fun updateComposition(i:Int,v:String) { _form.value = _form.value.copy(compositions=_form.value.compositions.mapIndexed { n,s -> if(n==i)v else s }) }
+    fun chooseBrand(row: BrandIngredientMapEntity) { updateForm { it.copy(name=row.brandName, matchedBrandId=row.productId, compositions=listOf("")) }; _brands.value=emptyList() }
+    fun addComposition() { updateForm { it.copy(compositions=it.compositions + "") } }
+    fun updateComposition(i:Int,v:String) { updateForm { it.copy(compositions=it.compositions.mapIndexed { n,s -> if(n==i)v else s }) } }
 
     fun updateDose(dose: String) {
-        _form.value = _form.value.copy(dose = dose)
+        updateForm { it.copy(dose = dose) }
     }
 
     fun updateFrequency(frequency: String) {
-        _form.value = _form.value.copy(frequency = frequency)
+        updateForm { it.copy(frequency = frequency) }
     }
 
     fun updateRoute(route: String) {
-        _form.value = _form.value.copy(route = route)
+        updateForm { it.copy(route = route) }
     }
 
     fun setQuickFill(name: String, dose: String, freq: String = "Once daily", route: String = "Oral") {
-        _form.value = MedicationInputForm(name = name, dose = dose, frequency = freq, route = route)
+        updateForm { MedicationInputForm(name = name, dose = dose, frequency = freq, route = route) }
     }
 
     fun processOcr(base64Image: String) {
@@ -82,13 +127,15 @@ class MedicationViewModel(
                         val (extractedName, extractedDose, extractedFreq, extractedRoute) = parsed
 
                         // Pre-fill form with extracted OCR data and source = "ocr"
-                        _form.value = _form.value.copy(
-                            name      = extractedName.ifBlank { _form.value.name },
-                            dose      = extractedDose.ifBlank { _form.value.dose },
-                            frequency = extractedFreq.ifBlank { _form.value.frequency },
-                            route     = extractedRoute.ifBlank { _form.value.route },
-                            source    = "ocr"
-                        )
+                        updateForm {
+                            it.copy(
+                                name      = extractedName.ifBlank { it.name },
+                                dose      = extractedDose.ifBlank { it.dose },
+                                frequency = extractedFreq.ifBlank { it.frequency },
+                                route     = extractedRoute.ifBlank { it.route },
+                                source    = "ocr"
+                            )
+                        }
 
                         // Persist scanned prescription OCR log in Supabase safely
                         try {
@@ -315,7 +362,7 @@ class MedicationViewModel(
             when (val result = repository.addMedication(userId, currentForm)) {
                 is AppResult.Success -> {
                     _entryState.value = MedicationEntryState.Success("Medication normalized and added")
-                    _form.value = MedicationInputForm()
+                    updateForm { MedicationInputForm() }
                 }
                 is AppResult.Error -> {
                     _entryState.value = MedicationEntryState.Error(result.message)
@@ -333,5 +380,16 @@ class MedicationViewModel(
 
     fun clearState() {
         _entryState.value = MedicationEntryState.Idle
+    }
+
+    private companion object {
+        const val KEY_PENDING_PHOTO_URI = "pending_photo_uri"
+        const val KEY_FORM_NAME = "form_name"
+        const val KEY_FORM_DOSE = "form_dose"
+        const val KEY_FORM_FREQUENCY = "form_frequency"
+        const val KEY_FORM_ROUTE = "form_route"
+        const val KEY_FORM_SOURCE = "form_source"
+        const val KEY_FORM_MATCHED_BRAND_ID = "form_matched_brand_id"
+        const val KEY_FORM_COMPOSITIONS = "form_compositions"
     }
 }
