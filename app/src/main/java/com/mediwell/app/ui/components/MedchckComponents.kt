@@ -35,9 +35,9 @@ fun MedchckButton(
             colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
         ) {
             if (isLoading) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = White, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
             } else {
-                Text(text, color = White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(text, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
         }
         MedchckButtonVariant.Secondary -> OutlinedButton(

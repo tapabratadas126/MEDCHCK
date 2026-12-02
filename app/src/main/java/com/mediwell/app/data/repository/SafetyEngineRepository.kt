@@ -58,11 +58,6 @@ class SafetyEngineRepository {
             findings.addAll(interactionFindings)
         }
 
-        // 4. Persist findings to Supabase `findings` table if configured
-        if (Config.isSupabaseConfigured && findings.isNotEmpty()) {
-            persistFindingsToSupabase(userId, medications, findings)
-        }
-
         findings
     }
 
@@ -464,31 +459,4 @@ class SafetyEngineRepository {
             .trim()
     }
 
-    private suspend fun persistFindingsToSupabase(
-        userId: String,
-        medications: List<MedicationItem>,
-        findings: List<SafetyFinding>
-    ) {
-        try {
-            val entities = findings.map { finding ->
-                val med1 = medications.find { it.rawName == finding.drugName1 }
-                val med2 = medications.find { it.rawName == finding.drugName2 }
-
-                FindingEntity(
-                    id = UUID.randomUUID().toString(),
-                    userId = userId,
-                    medicationId1 = med1?.id ?: "unknown",
-                    medicationId2 = med2?.id,
-                    type = finding.type.dbValue,
-                    severity = finding.severity.dbValue,
-                    source = finding.sourceTable,
-                    confidence = finding.confidence.dbValue
-                )
-            }
-
-            SupabaseClientProvider.postgrest.from("findings").insert(entities)
-        } catch (e: Exception) {
-            Log.w(tag, "Failed to persist findings to Supabase: ${e.message}")
-        }
-    }
 }

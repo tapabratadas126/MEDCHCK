@@ -21,7 +21,7 @@ sealed class ReportUiState {
         val patientView: PatientViewReport,
         val clinicianView: ClinicianViewReport,
         val rawFindings: List<SafetyFinding>,
-        val savedToSupabase: Boolean
+        val savedToVault: Boolean
     ) : ReportUiState()
     data class Error(val message: String) : ReportUiState()
 }
@@ -67,7 +67,7 @@ class ReportViewModel(
                             patientView = generated.patientView,
                             clinicianView = generated.clinicianView,
                             rawFindings = findings,
-                            savedToSupabase = generated.savedToSupabase
+                            savedToVault = generated.savedToVault
                         )
                     }
                     is AppResult.Error -> {

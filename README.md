@@ -1,4 +1,4 @@
-# MEDCHCK — Native Android Medication Safety Prototype
+# Mediwell — Native Android Medication Safety Prototype
 
 A native Android application built with **Kotlin** and **Jetpack Compose** that implements a strict, clinical-grade medication safety pipeline. Mediwell normalizes drug names via **RxNorm**, queries curated pharmacology datasets and DDInter (222,000+ interaction rows) in **Supabase**, verifies duplicate active ingredients, and produces a plain-language safety report for patients alongside an ontologically detailed clinician view.
 
@@ -22,7 +22,7 @@ A native Android application built with **Kotlin** and **Jetpack Compose** that 
                      │
                      ▼
 [ 1. RxNorm Normalization (RxNav REST API) ]
-   ├── Check `rxnorm_cache` in Supabase
+   ├── Check the in-memory RxNorm cache
    ├── Check `brand_ingredient_map` (Indian brands catalogue)
    └── Call NLM RxNav exact (search=2) or approximateTerm -> RxCUI
                      │
@@ -37,7 +37,7 @@ A native Android application built with **Kotlin** and **Jetpack Compose** that 
                      │
                      ▼
 [ 3. Plain-Language Explanation Engine ]
-   ├── 1. Check `cache_findings` in Supabase by deterministic finding key
+   ├── 1. Check the in-memory sentence cache by deterministic finding key
    └── 2. On Cache Miss: Call Gemini API (1 finding at a time)
           Prompt: "restate this exact information in plain language;
                    do not add any fact, drug name, or severity not given here."
@@ -63,7 +63,15 @@ A native Android application built with **Kotlin** and **Jetpack Compose** that 
 | `interaction_dataset` | 222,391 DDInter interaction records (`drug_a`, `drug_b`, `level`, `source`) |
 | `interaction_curated` | High-risk cardio/CNS/anti-infective interaction table with mechanisms & citations |
 | `qt_risk_drugs` | Medications associated with QT-interval prolongation |
-| `cache_findings` | Plain-language sentence cache (`finding_key` PK, `sentence`, `generated_by`) |
+| `user_private_vault` | Client-encrypted patient records and reports |
+
+### Private patient-data vault
+
+Patient profile fields, allergies, medication records, and saved report JSON are stored in `user_private_vault` as a single AES-GCM encrypted document. A random data key is wrapped with a key derived from a separate 12-character-minimum vault passphrase using PBKDF2-HMAC-SHA256; the passphrase is not sent to Supabase. Android Keystore protects a local cached copy of the unlocked data key. The passphrase is required to unlock on a new device. If it is lost and no device can unlock the vault, the data cannot be recovered.
+
+On first unlock, the app imports the signed-in user's legacy rows into the encrypted vault and deletes those old rows only after the encrypted copy has been saved. Existing plaintext rows remain readable by project administrators until that user installs this app version and completes the migration.
+
+This protects stored patient records from being read in Supabase tables and backups. It does not hide medication lookup requests: the current safety and brand-catalogue flows still send drug names to Supabase reference-table queries, and report wording sends finding details to Gemini. Those services can receive the values needed for their requests.
 
 ---
 

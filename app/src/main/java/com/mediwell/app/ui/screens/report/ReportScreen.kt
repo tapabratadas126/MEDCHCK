@@ -114,20 +114,20 @@ fun ReportScreen(
                                 onClick = { viewModel.runAnalysisAndGenerateReport() },
                                 colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
                             ) {
-                                Text("Try Again", color = White)
+                                Text("Try Again", color = MaterialTheme.colorScheme.onPrimary)
                             }
                         }
                     }
                 }
                 is ReportUiState.Ready -> {
                     Surface(
-                        color = if (state.savedToSupabase) SageGreen else ReviewAmberBg,
+                        color = if (state.savedToVault) SageGreen else ReviewAmberBg,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = if (state.savedToSupabase) "Report saved to your account" else "Report is ready, but could not be saved. Check your connection and try again.",
-                            color = if (state.savedToSupabase) ForestGreen else ReviewAmber,
+                            text = if (state.savedToVault) "Report saved to your private vault" else "Report is ready, but could not be saved. Check your connection and try again.",
+                            color = if (state.savedToVault) ForestGreen else ReviewAmber,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(10.dp)
                         )

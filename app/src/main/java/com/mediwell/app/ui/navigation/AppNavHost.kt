@@ -76,6 +76,7 @@ import com.mediwell.app.ui.screens.profile.ProfileViewModel
 import com.mediwell.app.ui.screens.report.ReportScreen
 import com.mediwell.app.ui.screens.report.ReportViewModel
 import com.mediwell.app.ui.screens.reports.ReportsListScreen
+import com.mediwell.app.ui.screens.vault.PrivateVaultScreen
 import com.mediwell.app.ui.theme.ForestGreen
 import com.mediwell.app.ui.theme.Ivory
 import com.mediwell.app.ui.theme.SageGreen
@@ -108,11 +109,34 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
     }
     val authRepository = remember(context) { AuthRepository(context) }
     val authStateFlow = remember(authRepository) { authRepository.observeAuthState() }
+    val initialAuthState = remember(authRepository) { authRepository.currentAuthStateSnapshot() }
+    val authState by authStateFlow.collectAsState(initial = initialAuthState)
+    var vaultUnlockedUserId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(authState) {
+        val userId = (authState as? StartupAuthState.Authenticated)?.userId
+        if (userId == null) {
+            container.privateVaultRepository.lock()
+            vaultUnlockedUserId = null
+        } else if (vaultUnlockedUserId != userId) {
+            vaultUnlockedUserId = if (runCatching { container.privateVaultRepository.tryAutoUnlock(userId) }.getOrDefault(false)) userId else null
+        }
+    }
+
+    val authenticatedUserId = (authState as? StartupAuthState.Authenticated)?.userId
+    if (authenticatedUserId != null && vaultUnlockedUserId != authenticatedUserId) {
+        PrivateVaultScreen(
+            userId = authenticatedUserId,
+            vaultRepository = container.privateVaultRepository,
+            onUnlocked = { vaultUnlockedUserId = authenticatedUserId }
+        )
+        return
+    }
 
     MediwellNavHost(
         navController = navController,
         authStateFlow = authStateFlow,
-        initialAuthState = remember(authRepository) { authRepository.currentAuthStateSnapshot() },
+        initialAuthState = initialAuthState,
         resolveCurrentUserId = { authRepository.getCurrentUserId() },
         onSignOutAction = { authRepository.signOut() },
         authRepository = authRepository,

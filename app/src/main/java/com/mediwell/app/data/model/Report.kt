@@ -27,7 +27,7 @@ data class ReportEntity(
 data class ReportGenerationResult(
     val patientView: PatientViewReport,
     val clinicianView: ClinicianViewReport,
-    val savedToSupabase: Boolean
+    val savedToVault: Boolean
 )
 
 @Serializable

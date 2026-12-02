@@ -63,7 +63,7 @@ fun AuthScreen(
                     .background(ForestGreen),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.MedicalServices, contentDescription = "MEDCHCK", tint = White, modifier = Modifier.size(34.dp))
+                Icon(Icons.Default.MedicalServices, contentDescription = "MEDCHCK", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(34.dp))
             }
 
             Spacer(Modifier.height(16.dp))
@@ -217,13 +217,13 @@ fun AuthScreen(
                         if (uiState is AuthUiState.Loading) {
                             CircularProgressIndicator(
                                 modifier    = Modifier.size(20.dp),
-                                color       = White,
+                                color       = MaterialTheme.colorScheme.onPrimary,
                                 strokeWidth = 2.dp
                             )
                         } else {
                             Text(
                                 text       = if (isSignUp) "Create Account" else "Sign In",
-                                color      = White,
+                                color      = MaterialTheme.colorScheme.onPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize   = 15.sp
                             )

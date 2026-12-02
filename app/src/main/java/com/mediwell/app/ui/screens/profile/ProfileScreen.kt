@@ -21,6 +21,8 @@ import com.mediwell.app.ui.theme.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(viewModel: ProfileViewModel) {
+    val darkMode = LocalDarkMode.current
+    val setDarkMode = LocalSetDarkMode.current
     val profile   by viewModel.profile.collectAsState()
     val allergies by viewModel.allergies.collectAsState()
     val saveState by viewModel.saveState.collectAsState()
@@ -84,6 +86,32 @@ fun ProfileScreen(viewModel: ProfileViewModel) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
+            ProfileSection(title = "Appearance", icon = Icons.Default.Palette) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (darkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                        contentDescription = null,
+                        tint = ForestGreen
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Dark mode", fontWeight = FontWeight.Medium, color = TextPrimary)
+                        Text(
+                            if (darkMode) "Use the dark color theme" else "Use the light color theme",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = darkMode,
+                        onCheckedChange = setDarkMode,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
             // ── Personal information section ──────────────────────────────────
             ProfileSection(title = "Personal Information", icon = Icons.Default.Person) {
                 ProfileTextField(
@@ -229,7 +257,7 @@ fun ProfileScreen(viewModel: ProfileViewModel) {
                     Switch(
                         checked  = profile.consentDataUse,
                         onCheckedChange = viewModel::updateConsentDataUse,
-                        colors   = SwitchDefaults.colors(checkedThumbColor = White, checkedTrackColor = ForestGreen)
+                        colors   = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = ForestGreen)
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -253,7 +281,7 @@ fun ProfileScreen(viewModel: ProfileViewModel) {
                     Switch(
                         checked  = profile.consentShareProfessional,
                         onCheckedChange = viewModel::updateConsentShare,
-                        colors   = SwitchDefaults.colors(checkedThumbColor = White, checkedTrackColor = ForestGreen)
+                        colors   = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = ForestGreen)
                     )
                 }
             }
@@ -281,9 +309,9 @@ fun ProfileScreen(viewModel: ProfileViewModel) {
                 colors   = ButtonDefaults.buttonColors(containerColor = ForestGreen)
             ) {
                 if (saveState is ProfileSaveState.Saving) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = White, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
                 } else {
-                    Text("Save Profile", color = White, fontWeight = FontWeight.SemiBold)
+                    Text("Save Profile", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -407,7 +435,7 @@ private fun AllergyEditorDialog(
                 enabled = name.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
             ) {
-                Text("Save", color = White)
+                Text("Save", color = MaterialTheme.colorScheme.onPrimary)
             }
         },
         dismissButton = {

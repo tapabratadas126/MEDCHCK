@@ -20,7 +20,8 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class MedicationRepository(
-    private val rxNormClient: RxNormClient = RxNormClient()
+    private val rxNormClient: RxNormClient = RxNormClient(),
+    private val privateVault: PrivateVaultRepository? = null
 ) {
     private val tag = "MedicationRepository"
 
@@ -91,9 +92,8 @@ class MedicationRepository(
                 isVerified = true
             }
 
-            // Step 4: Construct entity
-            val entity = MedicationEntity(
-                id = 0,
+            val item = MedicationItem(
+                id = UUID.randomUUID().toString(),
                 userId = userId,
                 rawName = rawName,
                 matchedRxcui = matchedRxcui,
@@ -101,42 +101,15 @@ class MedicationRepository(
                 dose = form.dose.trim(),
                 frequency = form.frequency.trim(),
                 route = form.route.trim(),
-                source = form.source
-            )
-
-            // Persist to Supabase if configured
-            val savedEntity = if (Config.isSupabaseConfigured) {
-                try {
-                    SupabaseClientProvider.postgrest.from("medications")
-                        .insert(entity) { select() }
-                        .decodeSingle<MedicationEntity>()
-                } catch (e: Exception) {
-                    Log.e(tag, "Failed to persist medication to Supabase: ${e.message}", e)
-                    return@withContext AppResult.Error("Could not save medicine: ${e.localizedMessage}", e)
-                }
-            } else entity
-
-            val item = MedicationItem(
-                id = savedEntity.id.toString(),
-                userId = savedEntity.userId,
-                rawName = savedEntity.rawName,
-                matchedRxcui = savedEntity.matchedRxcui,
-                matchedBrandId = savedEntity.matchedBrandId,
-                dose = savedEntity.dose ?: "",
-                frequency = savedEntity.frequency ?: "",
-                route = savedEntity.route ?: "",
-                source = savedEntity.source,
+                source = form.source,
                 normalizedIngredient = normalizedIngredient ?: itemIngredient(form),
                 isVerified = isVerified,
                 compositions = form.compositions.map { it.trim() }.filter { it.isNotBlank() }
             )
 
-            if (Config.isSupabaseConfigured && item.compositions.isNotEmpty()) {
-                SupabaseClientProvider.postgrest.from("medication_compositions").insert(item.compositions.map { text ->
-                    mapOf("medication_id" to savedEntity.id, "user_id" to userId, "ingredient_text" to text, "source" to "manual")
-                })
+            requireNotNull(privateVault) { "Private vault is unavailable." }.update(userId) { document ->
+                document.copy(medications = document.medications + item)
             }
-
             _medications.value = _medications.value + item
             AppResult.Success(item)
         } catch (e: Exception) {
@@ -156,25 +129,6 @@ class MedicationRepository(
             return localRxNormCache[key]
         }
 
-        if (Config.isSupabaseConfigured) {
-            try {
-                val result = SupabaseClientProvider.postgrest
-                    .from("rxnorm_cache")
-                    .select {
-                        filter {
-                            eq("normalized_name", key)
-                        }
-                    }
-                    .decodeSingleOrNull<RxNormCacheEntity>()
-
-                if (result != null) {
-                    localRxNormCache[key] = result.rxcui
-                    return result.rxcui
-                }
-            } catch (e: Exception) {
-                Log.d(tag, "Cache miss or error for '$key': ${e.message}")
-            }
-        }
         return null
     }
 
@@ -207,37 +161,10 @@ class MedicationRepository(
      * Load medications for user from Supabase.
      */
     suspend fun loadMedications(userId: String) = withContext(Dispatchers.IO) {
-        if (!Config.isSupabaseConfigured) return@withContext
-
         try {
-            val list = SupabaseClientProvider.postgrest
-                .from("medications")
-                .select {
-                    filter {
-                        eq("user_id", userId)
-                    }
-                }
-                .decodeList<MedicationEntity>()
-
-            val compositions = SupabaseClientProvider.postgrest.from("medication_compositions").select { filter { eq("user_id", userId) }; order("id", io.github.jan.supabase.postgrest.query.Order.ASCENDING) }.decodeList<Map<String, kotlinx.serialization.json.JsonElement>>().groupBy { it["medication_id"].toString().trim('"') }
-            _medications.value = list.map { entity ->
-                MedicationItem(
-                    id = entity.id.toString(),
-                    userId = entity.userId,
-                    rawName = entity.rawName,
-                    matchedRxcui = entity.matchedRxcui,
-                    matchedBrandId = entity.matchedBrandId,
-                    dose = entity.dose ?: "",
-                    frequency = entity.frequency ?: "",
-                    route = entity.route ?: "",
-                    source = entity.source,
-                    normalizedIngredient = entity.rawName,
-                    isVerified = entity.matchedRxcui != null,
-                    compositions = compositions[entity.id.toString()].orEmpty().mapNotNull { it["ingredient_text"]?.toString()?.trim('"') }
-                )
-            }
+            _medications.value = requireNotNull(privateVault).read(userId).medications
         } catch (e: Exception) {
-            Log.w(tag, "Could not load medications from Supabase: ${e.message}")
+            Log.w(tag, "Could not load medications from the private vault: ${e.message}")
         }
     }
 
@@ -247,20 +174,10 @@ class MedicationRepository(
      * Delete a medication by ID.
      */
     suspend fun deleteMedication(id: String) = withContext(Dispatchers.IO) {
-        _medications.value = _medications.value.filter { it.id != id }
-        if (Config.isSupabaseConfigured) {
-            try {
-                SupabaseClientProvider.postgrest
-                    .from("medications")
-                    .delete {
-                        filter {
-                            eq("id", id)
-                        }
-                    }
-            } catch (e: Exception) {
-                Log.w(tag, "Failed to delete medication from Supabase: ${e.message}")
-            }
-        }
+        val userId = _medications.value.firstOrNull { it.id == id }?.userId ?: return@withContext
+        _medications.value = requireNotNull(privateVault).update(userId) { document ->
+            document.copy(medications = document.medications.filterNot { it.id == id })
+        }.medications
     }
 
     /**
@@ -283,14 +200,7 @@ class MedicationRepository(
             createdAt = null
         )
 
-        if (Config.isSupabaseConfigured) {
-            try {
-                SupabaseClientProvider.postgrest.from("scanned_prescriptions").insert(entity)
-                Log.d(tag, "Successfully saved scanned prescription OCR log to Supabase: ${entity.id}")
-            } catch (e: Exception) {
-                Log.w(tag, "Failed to persist scanned prescription to Supabase: ${e.message}")
-            }
-        }
+        // Raw OCR can contain identifying details; don't send it to a plaintext table.
         AppResult.Success(entity)
     }
 

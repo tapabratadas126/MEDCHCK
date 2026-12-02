@@ -35,7 +35,8 @@ import java.util.UUID
 
 class ReportRepository(
     private val geminiClient: GeminiClient = GeminiClient(),
-    private val openFdaClient: OpenFdaClient = OpenFdaClient()
+    private val openFdaClient: OpenFdaClient = OpenFdaClient(),
+    private val privateVault: PrivateVaultRepository? = null
 ) {
     private val tag = "ReportRepository"
 
@@ -188,23 +189,22 @@ class ReportRepository(
                 disclaimer = Config.FIXED_REFERRAL_DISCLAIMER
             )
 
-            val savedToSupabase = if (Config.isSupabaseConfigured) {
-                try {
-                    val reportEntity = ReportEntity(
+            val savedToVault = runCatching {
+                val patientJson = json.parseToJsonElement(json.encodeToString(patientView))
+                val clinicianJson = json.parseToJsonElement(json.encodeToString(clinicianView))
+                requireNotNull(privateVault).update(userId) { document ->
+                    val nextId = (document.reports.maxOfOrNull { it.id } ?: 0L) + 1L
+                    document.copy(reports = document.reports + ReportEntity(
+                        id = nextId,
                         userId = userId,
                         generatedAt = timestamp,
-                        patientViewJson = json.parseToJsonElement(json.encodeToString(patientView)),
-                        clinicianViewJson = json.parseToJsonElement(json.encodeToString(clinicianView))
-                    )
-                    SupabaseClientProvider.postgrest.from("reports").insert(reportEntity)
-                    true
-                } catch (e: Exception) {
-                    Log.w(tag, "Failed to persist report to Supabase: ${e.message}")
-                    false
+                        patientViewJson = patientJson,
+                        clinicianViewJson = clinicianJson
+                    ))
                 }
-            } else false
+            }.isSuccess
 
-            AppResult.Success(ReportGenerationResult(patientView, clinicianView, savedToSupabase))
+            AppResult.Success(ReportGenerationResult(patientView, clinicianView, savedToVault))
         } catch (e: Exception) {
             Log.e(tag, "Report generation failed: ${e.message}", e)
             AppResult.Error("Failed to generate report: ${e.message}", e)
@@ -228,27 +228,23 @@ class ReportRepository(
     }
 
     suspend fun deleteSavedReport(userId: String, reportId: Long): AppResult<Unit> = withContext(Dispatchers.IO) {
-        try { SupabaseClientProvider.postgrest.from("reports").delete { filter { eq("user_id", userId); eq("id", reportId) } }; AppResult.Success(Unit) }
-        catch (e: Exception) { AppResult.Error("Could not delete report: ${e.localizedMessage}", e) }
+        runCatching {
+            requireNotNull(privateVault).update(userId) { document ->
+                document.copy(reports = document.reports.filterNot { it.id == reportId })
+            }
+        }.fold({ AppResult.Success(Unit) }, { AppResult.Error("Could not delete report: ${it.localizedMessage}", it) })
     }
 
     fun decodePatientReport(report: SavedReportEntity): PatientViewReport =
         json.decodeFromJsonElement(report.patientViewJson ?: error("Saved patient report is missing"))
 
     suspend fun loadSavedReports(userId: String): AppResult<List<SavedReportEntity>> = withContext(Dispatchers.IO) {
-        if (!Config.isSupabaseConfigured) return@withContext AppResult.Success(emptyList())
-        try {
-            val reports = SupabaseClientProvider.postgrest.from("reports")
-                .select {
-                    filter { eq("user_id", userId) }
-                    order("generated_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-                    limit(50)
-                }.decodeList<SavedReportEntity>()
-            AppResult.Success(reports)
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to load saved reports: ${e.message}", e)
-            AppResult.Error("Failed to load saved reports: ${e.localizedMessage}", e)
-        }
+        runCatching {
+            requireNotNull(privateVault).read(userId).reports
+                .sortedByDescending { it.generatedAt }
+                .take(50)
+                .map { SavedReportEntity(it.id, it.generatedAt, it.patientViewJson) }
+        }.fold({ AppResult.Success(it) }, { AppResult.Error("Failed to load saved reports: ${it.localizedMessage}", it) })
     }
 
     private suspend fun fetchComposition(medication: MedicationItem): String {
@@ -288,41 +284,10 @@ class ReportRepository(
             return Pair(it, "cache")
         }
 
-        if (Config.isSupabaseConfigured) {
-            try {
-                val cached = SupabaseClientProvider.postgrest
-                    .from("cache_findings")
-                    .select {
-                        filter { eq("finding_key", findingKey) }
-                    }
-                    .decodeSingleOrNull<CacheFindingsEntity>()
-
-                if (cached != null && cached.sentence.isNotBlank()) {
-                    localFindingSentenceCache[findingKey] = cached.sentence
-                    return Pair(cached.sentence, cached.generatedBy)
-                }
-            } catch (e: Exception) {
-                Log.d(tag, "Supabase cache_findings lookup error: ${e.message}")
-            }
-        }
-
         val generatedSentence = geminiClient.rephraseFinding(finding)
         val generator = if (Config.isGeminiConfigured) "gemini" else "deterministic_template"
 
         localFindingSentenceCache[findingKey] = generatedSentence
-
-        if (Config.isSupabaseConfigured) {
-            try {
-                val cacheEntry = CacheFindingsEntity(
-                    findingKey = findingKey,
-                    sentence = generatedSentence,
-                    generatedBy = generator
-                )
-                SupabaseClientProvider.postgrest.from("cache_findings").upsert(cacheEntry)
-            } catch (e: Exception) {
-                Log.d(tag, "Could not write to cache_findings: ${e.message}")
-            }
-        }
 
         return Pair(generatedSentence, generator)
     }

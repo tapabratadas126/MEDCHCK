@@ -38,6 +38,7 @@ data class MedicationEntity(
 /**
  * Domain model representing a medication entry.
  */
+@Serializable
 data class MedicationItem(
     val id: String,
     val userId: String,
