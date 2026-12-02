@@ -1,4 +1,4 @@
-# Mediwell — Native Android Medication Safety Prototype
+# MEDCHCK — Native Android Medication Safety Prototype
 
 A native Android application built with **Kotlin** and **Jetpack Compose** that implements a strict, clinical-grade medication safety pipeline. Mediwell normalizes drug names via **RxNorm**, queries curated pharmacology datasets and DDInter (222,000+ interaction rows) in **Supabase**, verifies duplicate active ingredients, and produces a plain-language safety report for patients alongside an ontologically detailed clinician view.
 
