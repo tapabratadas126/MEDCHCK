@@ -118,7 +118,7 @@ class PrivateVaultRepository(context: Context) {
             val updated = transform(current)
             val encrypted = encrypt(key, json.encodeToString(updated).encodeToByteArray(), aad(userId, "vault-payload"))
             val revision = runCatching {
-                SupabaseClientProvider.client.postgrest.rpc(
+                SupabaseClientProvider.postgrest.rpc(
                     "save_private_vault_payload",
                     PrivateVaultWriteArgs(encode(encrypted.ciphertext), encode(encrypted.nonce), row.revision)
                 ).decodeAs<Long>()
@@ -143,7 +143,7 @@ class PrivateVaultRepository(context: Context) {
         }.decodeSingleOrNull<PrivateVaultRow>()
 
     private fun decryptPayload(row: PrivateVaultRow, key: ByteArray): PrivateVaultDocument = json.decodeFromString(
-        decode(key, decode(row.payloadNonce), decode(row.payloadCiphertext), aad(row.userId, "vault-payload")).decodeToString()
+        decrypt(key, decode(row.payloadNonce), decode(row.payloadCiphertext), aad(row.userId, "vault-payload")).decodeToString()
     )
 
     private suspend fun finishLegacyMigrationIfNeeded(userId: String, row: PrivateVaultRow, key: ByteArray) {
@@ -152,7 +152,7 @@ class PrivateVaultRepository(context: Context) {
         val legacy = readLegacyData(userId)
         val merged = mergeLegacy(current, legacy)
         val encrypted = encrypt(key, json.encodeToString(merged).encodeToByteArray(), aad(userId, "vault-payload"))
-        SupabaseClientProvider.client.postgrest.rpc(
+        SupabaseClientProvider.postgrest.rpc(
             "save_private_vault_payload",
             PrivateVaultWriteArgs(encode(encrypted.ciphertext), encode(encrypted.nonce), row.revision)
         ).decodeAs<Long>()
